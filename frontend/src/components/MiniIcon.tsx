@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 
 /** Nomes aceitos. É este tipo que o Button usa na prop "icon". */
-export type MiniIconName = "box" | "calendar" | "chart" | "check" | "download" | "filter" | "plus" | "printer" | "search" | "trash" | "users";
+export type MiniIconName = "box" | "calendar" | "chart" | "check" | "download" | "filter" | "logout" | "plus" | "printer" | "search" | "trash" | "users";
 
 /** Ícone compacto usado em botões, cartões e estados vazios. */
 export function MiniIcon({ name, size = 18 }: { name: MiniIconName; size?: number }) {
@@ -16,6 +16,8 @@ export function MiniIcon({ name, size = 18 }: { name: MiniIconName; size?: numbe
     check: <path d="m5 12 4 4L19 6" />,
     download: <><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></>,
     filter: <path d="M4 5h16M7 12h10M10 19h4" />,
+    // Porta com seta saindo: usado no botão "Sair".
+    logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" /></>,
     plus: <path d="M12 5v14M5 12h14" />,
     printer: <><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6z" /></>,
     search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,

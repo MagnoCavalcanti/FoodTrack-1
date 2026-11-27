@@ -1,5 +1,6 @@
 import { rotuloDe } from "../api/formatacao";
 import { ROTULOS_PERFIL } from "../api/tipos/usuario";
+import { Button } from "./Button";
 import { Icon } from "./Icon";
 
 /** Um item da lista do sino, já formatado pelo App a partir de AlertaValidade. */
@@ -75,11 +76,16 @@ export function AppHeader({ search, onSearch, onOpenMenu, notificationsOpen, onT
             </div>
           )}
         </div>
-        {/* Avatar com iniciais + nome e perfil. Clicar aqui faz logout. */}
-        <button onClick={onLogout} className="flex min-h-11 items-center gap-3 text-left" aria-label="Sair da conta">
-          <span className="grid size-10 place-items-center rounded-full border border-[var(--line)] bg-slate-100 text-xs font-bold">{iniciais}</span>
-          <span className="hidden sm:block"><strong className="block text-sm font-semibold">{userName}</strong><span className="block text-xs leading-tight text-[var(--muted)]">{rotuloDe(ROTULOS_PERFIL, userProfile)} · Sair</span></span>
-        </button>
+        {/* Conta autenticada: avatar + nome e perfil. Só informação, não é clicável. */}
+        <div className="flex min-h-11 items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-[var(--line)] bg-slate-100 text-xs font-bold" aria-hidden="true">{iniciais}</span>
+          <span className="hidden sm:block"><strong className="block text-sm font-semibold">{userName}</strong><span className="block text-xs leading-tight text-[var(--muted)]">{rotuloDe(ROTULOS_PERFIL, userProfile)}</span></span>
+        </div>
+        {/* Botão "Sair" separado e em vermelho, para não deslogar sem querer.
+            No celular mostra só o ícone; o texto continua para leitores de tela (sr-only). */}
+        <Button variant="dangerSoft" size="sm" icon="logout" onClick={onLogout} className="shrink-0">
+          <span className="sr-only sm:not-sr-only">Sair</span>
+        </Button>
       </div>
     </header>
   );
