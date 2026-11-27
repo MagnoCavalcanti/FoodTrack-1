@@ -10,7 +10,7 @@ from .models import Desperdicio, Estoque
 def estoques_visiveis(user):
     """Retorna estoques restritos ao restaurante do usuário."""
     return filtrar_por_restaurante(
-        Estoque.objects.select_related('alimento__restaurante'),
+        Estoque.objects.select_related('alimento__restaurante', 'alimento__categoria', 'localizacao'),
         user,
         'alimento__restaurante',
     )
@@ -19,7 +19,12 @@ def estoques_visiveis(user):
 def desperdicios_visiveis(user):
     """Retorna desperdícios restritos pelo restaurante do estoque associado."""
     return filtrar_por_restaurante(
-        Desperdicio.objects.select_related('estoque__alimento__restaurante', 'usuario'),
+        Desperdicio.objects.select_related(
+            'estoque__alimento__restaurante',
+            'estoque__alimento__categoria',
+            'estoque__localizacao',
+            'usuario',
+        ),
         user,
         'estoque__alimento__restaurante',
     )
@@ -48,12 +53,12 @@ def representar_estoque(estoque, **extras):
         'id': estoque.id,
         'alimento': estoque.alimento_id,
         'alimento_nome': estoque.alimento.nome,
-        'categoria': estoque.alimento.categoria,
+        'categoria': estoque.alimento.categoria.nome,
         'medida': estoque.alimento.medida,
         'quantidade_atual': estoque.quantidade_atual,
         'entrada': estoque.entrada,
         'saida': estoque.saida,
-        'localizacao': estoque.localizacao,
+        'localizacao': estoque.localizacao.nome,
         'validade': estoque.validade,
         'restaurante': estoque.alimento.restaurante_id,
         **extras,
@@ -178,7 +183,7 @@ def chave_do_grupo(registro, agrupar):
         return str(alimento.pk), alimento.nome
     if agrupar == 'categoria':
         categoria = registro.estoque.alimento.categoria
-        return categoria, categoria
+        return str(categoria.pk), categoria.nome
     if agrupar == 'dia':
         iso = registro.data.isoformat()
         return iso, iso

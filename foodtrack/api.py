@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.db.models import ProtectedError
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
@@ -14,11 +15,13 @@ from rest_framework.viewsets import ModelViewSet
 
 from .consultas import alertas_de_validade, ordem_de_utilizacao, proximos_do_vencimento, relatorio_desperdicio
 from .escopo import filtrar_por_restaurante
-from .models import Alimento, Desperdicio, Estoque, Restaurante, Usuario
+from .models import Alimento, Categoria, Desperdicio, Estoque, LocalArmazenamento, Restaurante, Usuario
 from .serializers import (
     AlimentoSerializer,
+    CategoriaSerializer,
     DesperdicioSerializer,
     EstoqueSerializer,
+    LocalArmazenamentoSerializer,
     RestauranteSerializer,
     UsuarioSerializer,
 )
@@ -231,6 +234,44 @@ class UsuarioViewSet(ModelViewSet):
         instance.delete()
 
 
+def excluir_catalogo(instance, mensagem):
+    """Apaga o cadastro ou explica que ele ainda está ligado a alimentos ou lotes."""
+    try:
+        instance.delete()
+    except ProtectedError:
+        raise ValidationError(mensagem) from None
+
+
+class CategoriaViewSet(ModelViewSet):
+    """Categorias personalizadas do restaurante visível ao usuário."""
+
+    queryset = Categoria.objects.all()
+    serializer_class = CategoriaSerializer
+    permission_classes = [IsAuthenticated, ExigeVinculo, GestaoEscreve]
+
+    def get_queryset(self):
+        qs = Categoria.objects.select_related('restaurante')
+        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
+
+    def perform_destroy(self, instance):
+        excluir_catalogo(instance, 'Esta categoria está em uso e não pode ser excluída.')
+
+
+class LocalArmazenamentoViewSet(ModelViewSet):
+    """Locais de armazenamento personalizados do restaurante visível ao usuário."""
+
+    queryset = LocalArmazenamento.objects.all()
+    serializer_class = LocalArmazenamentoSerializer
+    permission_classes = [IsAuthenticated, ExigeVinculo, GestaoEscreve]
+
+    def get_queryset(self):
+        qs = LocalArmazenamento.objects.select_related('restaurante')
+        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
+
+    def perform_destroy(self, instance):
+        excluir_catalogo(instance, 'Este local está em uso e não pode ser excluído.')
+
+
 class AlimentoViewSet(ModelViewSet):
     """CRUD de alimentos do restaurante visível ao usuário."""
 
@@ -240,7 +281,7 @@ class AlimentoViewSet(ModelViewSet):
 
     def get_queryset(self):
         # Alimento guarda a foreign key do restaurante direto.
-        qs = Alimento.objects.select_related('restaurante')
+        qs = Alimento.objects.select_related('restaurante', 'categoria')
         return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
 
 
@@ -263,7 +304,7 @@ class EstoqueViewSet(ModelViewSet):
 
     def get_queryset(self):
         # Estoque não tem restaurante. O filtro sobe para alimento__restaurante.
-        qs = Estoque.objects.select_related('alimento__restaurante')
+        qs = Estoque.objects.select_related('alimento__restaurante', 'alimento__categoria', 'localizacao')
         return filtrar_por_restaurante(
             qs, self.request.user, 'alimento__restaurante'
         ).order_by('-entrada', 'alimento__nome')

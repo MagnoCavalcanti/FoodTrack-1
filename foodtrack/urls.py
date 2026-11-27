@@ -6,10 +6,12 @@ from rest_framework.routers import DefaultRouter
 from .api import (
     AlertaValidadeView,
     AlimentoViewSet,
+    CategoriaViewSet,
     ConfiguracaoRestauranteView,
     DesperdicioViewSet,
     EncerrarSessaoView,
     EstoqueViewSet,
+    LocalArmazenamentoViewSet,
     ObterTokenView,
     RelatorioDesperdicioView,
     RestauranteViewSet,
@@ -20,6 +22,8 @@ from .api import (
 router = DefaultRouter()
 router.register('restaurantes', RestauranteViewSet, basename='api-restaurante')
 router.register('usuarios', UsuarioViewSet, basename='api-usuario')
+router.register('categorias', CategoriaViewSet, basename='api-categoria')
+router.register('locais-armazenamento', LocalArmazenamentoViewSet, basename='api-local-armazenamento')
 router.register('alimentos', AlimentoViewSet, basename='api-alimento')
 router.register('estoques', EstoqueViewSet, basename='api-estoque')
 router.register('desperdicios', DesperdicioViewSet, basename='api-desperdicio')

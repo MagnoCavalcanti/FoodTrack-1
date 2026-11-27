@@ -2,7 +2,18 @@ from django.core.exceptions import ValidationError as ErroDeValidacao
 from rest_framework import serializers
 
 from .escopo import filtrar_por_restaurante
-from .models import CNPJ_MASCARA, MENSAGEM_CNPJ, Alimento, Desperdicio, Estoque, Restaurante, Usuario, mascarar_cnpj
+from .models import (
+    CNPJ_MASCARA,
+    MENSAGEM_CNPJ,
+    Alimento,
+    Categoria,
+    Desperdicio,
+    Estoque,
+    LocalArmazenamento,
+    Restaurante,
+    Usuario,
+    mascarar_cnpj,
+)
 
 
 def usuario_da_requisicao(serializer):
@@ -138,28 +149,101 @@ class UsuarioSerializer(serializers.ModelSerializer):
         return instance
 
 
-class AlimentoSerializer(serializers.ModelSerializer):
-    """Associa alimentos ao restaurante da conta comum autenticada."""
+class CatalogoSerializer(serializers.ModelSerializer):
+    """Base dos cadastros que cada restaurante personaliza."""
 
-    class Meta:
-        model = Alimento
-        fields = ['id', 'nome', 'categoria', 'medida', 'restaurante']
+    mensagem_duplicado = 'Este restaurante já possui esse nome.'
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # A chave existe no JSON de resposta, mas usuário comum não a envia.
         if usuario_comum(usuario_da_requisicao(self)):
             self.fields['restaurante'].read_only = True
+
+    def validate_nome(self, valor):
+        texto = (valor or '').strip()
+        if not texto:
+            raise serializers.ValidationError('Informe um nome.')
+        return texto
 
     def validate(self, attrs):
         user = usuario_da_requisicao(self)
         if usuario_comum(user):
             attrs['restaurante'] = user.restaurante
+        restaurante = attrs.get('restaurante')
+        if restaurante is None and self.instance is not None:
+            restaurante = self.instance.restaurante
+        nome = attrs.get('nome')
+        if nome is None and self.instance is not None:
+            nome = self.instance.nome
+        if restaurante is not None and nome:
+            duplicado = self.Meta.model.objects.filter(restaurante=restaurante, nome=nome)
+            if self.instance is not None:
+                duplicado = duplicado.exclude(pk=self.instance.pk)
+            if duplicado.exists():
+                raise serializers.ValidationError({
+                    'nome': self.mensagem_duplicado,
+                })
+        return attrs
+
+
+class CategoriaSerializer(CatalogoSerializer):
+    """Categoria de alimento exclusiva do restaurante."""
+
+    mensagem_duplicado = 'Este restaurante já tem uma categoria com esse nome.'
+
+    class Meta:
+        model = Categoria
+        fields = ['id', 'nome', 'restaurante']
+
+
+class LocalArmazenamentoSerializer(CatalogoSerializer):
+    """Local de armazenamento exclusivo do restaurante."""
+
+    mensagem_duplicado = 'Este restaurante já tem um local com esse nome.'
+
+    class Meta:
+        model = LocalArmazenamento
+        fields = ['id', 'nome', 'restaurante']
+
+
+class AlimentoSerializer(serializers.ModelSerializer):
+    """Associa alimentos ao restaurante da conta comum autenticada."""
+
+    categoria_nome = serializers.CharField(source='categoria.nome', read_only=True)
+
+    class Meta:
+        model = Alimento
+        fields = ['id', 'nome', 'categoria', 'categoria_nome', 'medida', 'restaurante']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        user = usuario_da_requisicao(self)
+        # A chave existe no JSON de resposta, mas usuário comum não a envia.
+        if usuario_comum(user):
+            self.fields['restaurante'].read_only = True
+            self.fields['categoria'].queryset = Categoria.objects.filter(restaurante=user.restaurante)
+
+    def validate(self, attrs):
+        user = usuario_da_requisicao(self)
+        if usuario_comum(user):
+            attrs['restaurante'] = user.restaurante
+        restaurante = attrs.get('restaurante')
+        if restaurante is None and self.instance is not None:
+            restaurante = self.instance.restaurante
+        categoria = attrs.get('categoria')
+        if categoria is None and self.instance is not None:
+            categoria = self.instance.categoria
+        if categoria is not None and restaurante is not None and categoria.restaurante_id != restaurante.pk:
+            raise serializers.ValidationError({
+                'categoria': 'A categoria precisa pertencer ao restaurante do alimento.',
+            })
         return attrs
 
 
 class EstoqueSerializer(serializers.ModelSerializer):
-    """Valida que o alimento escolhido pertence ao escopo do usuário."""
+    """Valida que o alimento e o local pertencem ao mesmo restaurante."""
+
+    localizacao_nome = serializers.CharField(source='localizacao.nome', read_only=True)
 
     class Meta:
         model = Estoque
@@ -170,6 +254,7 @@ class EstoqueSerializer(serializers.ModelSerializer):
             'entrada',
             'saida',
             'localizacao',
+            'localizacao_nome',
             'validade',
         ]
 
@@ -184,6 +269,24 @@ class EstoqueSerializer(serializers.ModelSerializer):
             user,
             'restaurante',
         )
+        self.fields['localizacao'].queryset = filtrar_por_restaurante(
+            LocalArmazenamento.objects.all(),
+            user,
+            'restaurante',
+        )
+
+    def validate(self, attrs):
+        alimento = attrs.get('alimento')
+        if alimento is None and self.instance is not None:
+            alimento = self.instance.alimento
+        local = attrs.get('localizacao')
+        if local is None and self.instance is not None:
+            local = self.instance.localizacao
+        if alimento is not None and local is not None and local.restaurante_id != alimento.restaurante_id:
+            raise serializers.ValidationError({
+                'localizacao': 'O local precisa pertencer ao restaurante do alimento.',
+            })
+        return attrs
 
 
 class DesperdicioSerializer(serializers.ModelSerializer):

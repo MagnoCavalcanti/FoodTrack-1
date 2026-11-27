@@ -164,6 +164,74 @@ class Usuario(AbstractUser):
         return self.username
 
 
+class Categoria(models.Model):
+    """Classificação de alimento definida por um restaurante."""
+
+    nome = models.CharField(max_length=60)
+    restaurante = models.ForeignKey(
+        Restaurante,
+        on_delete=models.CASCADE,
+        related_name='categorias',
+    )
+
+    class Meta:
+        ordering = ['nome']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['restaurante', 'nome'],
+                name='categoria_nome_unico_no_restaurante',
+                violation_error_message='Este restaurante já tem uma categoria com esse nome.',
+            ),
+        ]
+
+    def clean(self):
+        """Exige um nome próprio, sem espaços nas pontas."""
+        self.nome = (self.nome or '').strip()
+        if not self.nome:
+            raise ValidationError({'nome': 'Informe o nome da categoria.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.nome
+
+
+class LocalArmazenamento(models.Model):
+    """Ponto de guarda definido por um restaurante."""
+
+    nome = models.CharField(max_length=150)
+    restaurante = models.ForeignKey(
+        Restaurante,
+        on_delete=models.CASCADE,
+        related_name='locais_armazenamento',
+    )
+
+    class Meta:
+        ordering = ['nome']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['restaurante', 'nome'],
+                name='local_nome_unico_no_restaurante',
+                violation_error_message='Este restaurante já tem um local com esse nome.',
+            ),
+        ]
+
+    def clean(self):
+        """Exige um nome próprio, sem espaços nas pontas."""
+        self.nome = (self.nome or '').strip()
+        if not self.nome:
+            raise ValidationError({'nome': 'Informe o nome do local de armazenamento.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.nome
+
+
 class Alimento(models.Model):
     """Ingrediente cadastrado para um restaurante e sua unidade de medida."""
 
@@ -178,7 +246,11 @@ class Alimento(models.Model):
 
     # Cada registro representa um produto/ingrediente cadastrado para um restaurante.
     nome = models.CharField(max_length=150)
-    categoria = models.CharField(max_length=60)
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.PROTECT,
+        related_name='alimentos',
+    )
     medida = models.CharField(
         max_length=10,
         choices=UnidadeMedida.choices,
@@ -192,6 +264,17 @@ class Alimento(models.Model):
         related_name='alimentos'
     )
 
+    def clean(self):
+        """A categoria escolhida tem de ser a do mesmo restaurante do alimento."""
+        if self.categoria_id and self.restaurante_id and self.categoria.restaurante_id != self.restaurante_id:
+            raise ValidationError({
+                'categoria': 'A categoria precisa pertencer ao restaurante do alimento.',
+            })
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.nome
 
@@ -203,7 +286,11 @@ class Estoque(models.Model):
     quantidade_atual = models.DecimalField(max_digits=10, decimal_places=3)
     entrada = models.DateField()
     saida = models.DateField(null=True, blank=True)
-    localizacao = models.CharField(max_length=150)
+    localizacao = models.ForeignKey(
+        LocalArmazenamento,
+        on_delete=models.PROTECT,
+        related_name='estoques',
+    )
     validade = models.DateField(null=True, blank=True)
 
     # Relacionamento com o alimento: um estoque pertence a um único alimento.
@@ -214,6 +301,17 @@ class Estoque(models.Model):
         # Exemplo: alimento.estoques.all()
         related_name='estoques'
     )
+
+    def clean(self):
+        """O local escolhido tem de ser o do restaurante dono do alimento."""
+        if self.localizacao_id and self.alimento_id and self.localizacao.restaurante_id != self.alimento.restaurante_id:
+            raise ValidationError({
+                'localizacao': 'O local precisa pertencer ao restaurante do alimento.',
+            })
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         # Exibe o nome do alimento seguido da quantidade disponível.

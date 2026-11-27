@@ -1,7 +1,13 @@
 from django.contrib import admin
-from .models import (Usuario, Restaurante,
-                      Desperdicio, Estoque,
-                      Alimento) 
+from .models import (
+    Alimento,
+    Categoria,
+    Desperdicio,
+    Estoque,
+    LocalArmazenamento,
+    Restaurante,
+    Usuario,
+) 
 
 # Register your models here.
 @admin.register(Desperdicio)
@@ -32,6 +38,8 @@ class AlimentoAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Usuario)
+admin.site.register(Categoria)
+admin.site.register(LocalArmazenamento)
 
 
 @admin.register(Restaurante)
