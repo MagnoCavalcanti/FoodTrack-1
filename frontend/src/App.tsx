@@ -66,12 +66,13 @@ type RecursosCarregados = {
   alerts: AlertaValidade[];
   motivos: MotivoDesperdicio[];
   relatorioMes: RelatorioDesperdicio;
+  relatorioMesAnterior: RelatorioDesperdicio; // só o total é usado (comparação na Sidebar)
 };
 
 /**
  * Junta as consultas que as telas compartilham. Cada chamada permanece no setor da rota.
  *
- * Promise.all dispara as 12 requisições AO MESMO TEMPO e espera todas.
+ * Promise.all dispara as 13 requisições AO MESMO TEMPO e espera todas.
  * Se qualquer uma falhar, o Promise.all inteiro falha (cai no .catch do useEffect).
  * A desestruturação [user, users, ...] pega os resultados na mesma ordem da lista.
  */
@@ -79,7 +80,7 @@ type RecursosCarregados = {
 const DIAS_DESTAQUE = 3;
 
 async function carregarRecursos(token: string): Promise<RecursosCarregados> {
-  const [user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes] = await Promise.all([
+  const [user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes, relatorioMesAnterior] = await Promise.all([
     getCurrentUser(token),
     listUsers(token),
     listRestaurants(token),
@@ -95,8 +96,10 @@ async function carregarRecursos(token: string): Promise<RecursosCarregados> {
     // Relatório do mês atual agrupado por motivo. "...intervaloDoMes()" espalha
     // data_inicio e data_fim dentro deste objeto.
     getWasteReport(token, { ...intervaloDoMes(), agrupar: "motivo" }),
+    // Mês anterior, para o cartão da Sidebar comparar (dia 1 do mês passado).
+    getWasteReport(token, { ...intervaloDoMes(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)), agrupar: "motivo" }),
   ]);
-  return { user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes };
+  return { user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes, relatorioMesAnterior };
 }
 
 /**
@@ -147,6 +150,7 @@ export default function App() {
   const [alerts, setAlerts] = useState<AlertaValidade[]>([]);
   const [motivos, setMotivos] = useState<MotivoDesperdicio[]>([]);
   const [relatorioMes, setRelatorioMes] = useState<RelatorioDesperdicio | null>(null);
+  const [registrosMesAnterior, setRegistrosMesAnterior] = useState(0);
 
   // Dia (AAAA-MM-DD) em que os dados foram carregados pela última vez.
   // useRef guarda um valor entre renderizações sem redesenhar a tela quando muda.
@@ -167,6 +171,7 @@ export default function App() {
     setAlerts(resources.alerts);
     setMotivos(resources.motivos);
     setRelatorioMes(resources.relatorioMes);
+    setRegistrosMesAnterior(resources.relatorioMesAnterior.total_registros);
   };
 
   // Recarrega os recursos após gravações. A conta atual vem de /api/usuarios/me/.
@@ -590,6 +595,7 @@ export default function App() {
         mobileOpen={mobileMenu}
         active={active}
         wasteThisMonth={wasteThisMonth}
+        wasteLastMonth={registrosMesAnterior}
         expiringSoon={sidebarExpiring}
         expiringDays={DIAS_DESTAQUE}
         onOpenPriorities={() => { setActive("Prioridades"); setMobileMenu(false); }}

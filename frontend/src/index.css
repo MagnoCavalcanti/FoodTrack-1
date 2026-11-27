@@ -59,6 +59,13 @@ body {
   background: var(--canvas);
 }
 
+/*
+ * Atenção: no Tailwind v4, CSS fora de @layer vence as classes utilitárias.
+ * Por isso os estilos abaixo ficam em camadas: "base" para tags e "components"
+ * para classes próprias. Assim w-auto, pl-10, disabled:cursor-not-allowed etc.
+ * conseguem sobrescrever o padrão quando usados no JSX.
+ */
+@layer base {
 /* Campos e botões usam a mesma fonte da página (o navegador usaria outra). */
 button,
 input,
@@ -76,6 +83,7 @@ button {
 button:active {
   transform: scale(0.985);
 }
+}
 
 /* Acessibilidade: se o sistema pede menos movimento, as animações ficam quase instantâneas. */
 @media (prefers-reduced-motion: reduce) {
@@ -87,6 +95,7 @@ button:active {
   }
 }
 
+@layer components {
 /* Título pequeno em maiúsculas dos painéis laterais do Dashboard. */
 .panel-title {
   font-size: 0.76rem;
@@ -152,6 +161,7 @@ button:active {
 .field:focus {
   border-color: var(--brand);
   box-shadow: 0 0 0 3px var(--brand-soft);
+}
 }
 
 /* Cor do texto selecionado com o mouse. */

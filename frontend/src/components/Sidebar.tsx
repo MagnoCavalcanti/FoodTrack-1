@@ -47,7 +47,8 @@ type SidebarProps = {
   collapsed: boolean;      // desktop: menu recolhido (só ícones, 84px)
   mobileOpen: boolean;     // celular: menu aberto por cima da tela
   active: string;          // tela atual, para destacar o item
-  wasteThisMonth: number;  // número mostrado no cartão verde do rodapé
+  wasteThisMonth: number;  // registros de desperdício no mês atual (cartão do rodapé)
+  wasteLastMonth: number;  // registros no mês anterior, para comparar
   expiringSoon: SidebarExpiringItem[]; // lotes que vencem em breve, do mais urgente ao menos
   expiringDays: number;    // janela do painel em dias (3)
   onOpenPriorities: () => void;
@@ -67,8 +68,18 @@ type SidebarProps = {
  * - Desktop: o menu fica sempre visível (lg:translate-x-0), largo (268px) ou
  *   recolhido (84px), conforme "collapsed".
  */
-export function Sidebar({ collapsed, mobileOpen, active, wasteThisMonth, expiringSoon, expiringDays, onOpenPriorities, onNavigate, onCloseMobile, onCollapse, onExpand, onSupport }: SidebarProps) {
+export function Sidebar({ collapsed, mobileOpen, active, wasteThisMonth, wasteLastMonth, expiringSoon, expiringDays, onOpenPriorities, onNavigate, onCloseMobile, onCollapse, onExpand, onSupport }: SidebarProps) {
   const total = expiringSoon.length;
+  // Cartão do rodapé: diferença de registros de desperdício contra o mês anterior.
+  // Menos registros = bom (verde, seta para baixo); mais = ruim (vermelho, seta para cima).
+  const diferenca = wasteThisMonth - wasteLastMonth;
+  const hoje = new Date();
+  const nomeMesAnterior = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1).toLocaleDateString("pt-BR", { month: "long" });
+  const comparacao = diferenca < 0
+    ? { texto: `${Math.abs(diferenca)} a menos que em ${nomeMesAnterior}`, cor: "text-[var(--brand-dark)]", seta: "-scale-y-100" }
+    : diferenca > 0
+      ? { texto: `${diferenca} a mais que em ${nomeMesAnterior}`, cor: "text-[var(--danger)]", seta: "" }
+      : { texto: `Igual a ${nomeMesAnterior}`, cor: "text-[var(--muted-strong)]", seta: null };
   const titulo = `Vencem em até ${expiringDays} dias`;
   return (
     <>
@@ -169,12 +180,16 @@ export function Sidebar({ collapsed, mobileOpen, active, wasteThisMonth, expirin
           </section>
         </nav>
 
-        {/* ---------- Rodapé: cartão com o total de registros de desperdício no mês ---------- */}
-        <div className={`mx-4 mb-4 rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-soft)]/60 p-4 ${collapsed ? "lg:hidden" : ""}`}>
-          <div className="flex items-center justify-between text-xs font-semibold text-[var(--brand-dark)]"><span>Economia no Mês</span><Icon name="trend" size={16} /></div>
-          <p className="mt-3 text-2xl font-bold tracking-tight">{wasteThisMonth}</p>
-          <p className="mt-1 text-xs text-[var(--brand)]">Registros de desperdício no mês</p>
-        </div>
+        {/* ---------- Rodapé: desperdícios do mês comparados com o mês anterior ----------
+            Cartão neutro: a cor fica só na comparação. Clicar abre a tela Desperdícios. */}
+        <button onClick={() => onNavigate("Desperdícios")} className={`mx-4 mb-4 rounded-2xl border border-[var(--line)] bg-[var(--surface-soft)] p-4 text-left transition-colors hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] ${collapsed ? "lg:hidden" : ""}`}>
+          <span className="flex items-center justify-between text-xs font-semibold text-[var(--muted-strong)]"><span>Desperdícios no mês</span><Icon name="trash" size={16} className="text-[var(--icon)]" /></span>
+          <span className="mt-3 block text-2xl font-bold tracking-tight text-[var(--ink)]">{wasteThisMonth} <span className="text-sm font-medium text-[var(--muted-strong)]">{wasteThisMonth === 1 ? "registro" : "registros"}</span></span>
+          <span className={`mt-1 flex items-center gap-1 text-xs font-semibold ${comparacao.cor}`}>
+            {comparacao.seta !== null && <Icon name="trend" size={14} className={comparacao.seta} />}
+            {comparacao.texto}
+          </span>
+        </button>
         {/* Suporte: hoje só mostra um Toast (não abre uma página real) */}
         <button onClick={onSupport} title="Suporte & Documentação" className={`mx-5 mb-5 flex min-h-11 items-center gap-3 text-sm text-[var(--muted-strong)] ${collapsed ? "lg:justify-center lg:gap-0" : ""}`}><Icon name="help" size={18} /> <span className={collapsed ? "lg:hidden" : ""}>Suporte & Documentação</span></button>
       </aside>
