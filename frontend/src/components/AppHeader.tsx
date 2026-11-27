@@ -7,7 +7,7 @@ export type NotificacaoValidade = {
   id: number;
   name: string;
   expiry: string;     // texto do alerta, ex.: "Vence amanhã"
-  critical: boolean;  // vencido ou vence hoje → vermelho; senão → amarelo
+  critical: boolean;  // vencido → vermelho; último dia ou próximo → amarelo
   location: string;
   amount: string;
 };

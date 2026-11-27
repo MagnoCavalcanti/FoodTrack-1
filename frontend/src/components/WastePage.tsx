@@ -161,7 +161,7 @@ export default function WastePage({ openWaste, notify, waste, stocks, foods, use
   })].join("\n");
   return (
     <>
-      <PageHeader eyebrow="Controle de perdas" title="Desperdícios" description="O histórico respeita o período enviado para a API. Cada baixa desconta a quantidade do lote." actions={<Button onClick={openWaste} icon="plus">Registrar desperdício</Button>} />
+      <PageHeader eyebrow="Controle de perdas" title="Desperdícios" description="O histórico respeita o período enviado para a API. Cada baixa desconta a quantidade do lote." actions={<Button variant="dangerSoft" onClick={openWaste} icon="plus">Registrar desperdício</Button>} />
       {/* Dois cartões: registros no período filtrado × histórico completo */}
       <div className="grid gap-4 sm:grid-cols-2"><Summary label="Registros no período" value={loadingRecords ? "…" : String(visibleRecords.length)} detail="Filtro aplicado na API" icon="trash" /><Summary label="Registros totais" value={String(waste.length)} detail="Histórico completo" icon="filter" /></div>
       <section className="mt-6 rounded-2xl border border-[var(--line)] bg-white p-5 shadow-[var(--shadow)] sm:p-6">

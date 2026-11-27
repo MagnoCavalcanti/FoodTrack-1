@@ -16,7 +16,7 @@
  * carregarRecursos → estados (useState) → useEffect de carga → submitLogin/logout
  * → funções de gravação → os "if" de renderização → JSX final.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 // Funções de acesso à API, uma por rota (pasta api/).
 import { listExpiryAlerts } from "./api/alertas";
 import { listFoods, createFood } from "./api/alimentos";
@@ -46,7 +46,7 @@ import LoginPage from "./components/LoginPage";
 import PriorityPage from "./components/PriorityPage";
 import ReportsPage from "./components/ReportsPage";
 import SettingsPage from "./components/SettingsPage";
-import { Sidebar } from "./components/Sidebar";
+import { Sidebar, type SidebarExpiringItem } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
 import { WasteForm, quantidadeInicialDaBaixa } from "./components/WasteForm";
 import WastePage from "./components/WastePage";
@@ -61,6 +61,7 @@ type RecursosCarregados = {
   stocks: StockItem[];
   waste: WasteRecord[];
   expiringStocks: EstoqueProximo[];
+  vencendoEmBreve: EstoqueProximo[]; // lotes que vencem em até DIAS_DESTAQUE dias (painel da Sidebar)
   usageOrder: EstoqueOrdenado[];
   alerts: AlertaValidade[];
   motivos: MotivoDesperdicio[];
@@ -70,12 +71,15 @@ type RecursosCarregados = {
 /**
  * Junta as consultas que as telas compartilham. Cada chamada permanece no setor da rota.
  *
- * Promise.all dispara as 11 requisições AO MESMO TEMPO e espera todas.
+ * Promise.all dispara as 12 requisições AO MESMO TEMPO e espera todas.
  * Se qualquer uma falhar, o Promise.all inteiro falha (cai no .catch do useEffect).
  * A desestruturação [user, users, ...] pega os resultados na mesma ordem da lista.
  */
+/** Quantos dias à frente o painel da Sidebar destaca (contagem regressiva). */
+const DIAS_DESTAQUE = 3;
+
 async function carregarRecursos(token: string): Promise<RecursosCarregados> {
-  const [user, users, restaurants, foods, stocks, waste, expiringStocks, usageOrder, alerts, motivos, relatorioMes] = await Promise.all([
+  const [user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes] = await Promise.all([
     getCurrentUser(token),
     listUsers(token),
     listRestaurants(token),
@@ -83,6 +87,8 @@ async function carregarRecursos(token: string): Promise<RecursosCarregados> {
     listStocks(token),
     listWaste(token),
     listExpiringStocks(token),
+    // Mesma rota com ?dias=3: ignora o prazo configurado e traz só os próximos 3 dias.
+    listExpiringStocks(token, DIAS_DESTAQUE),
     listUsageOrder(token),
     listExpiryAlerts(token),
     listWasteReasons(token),
@@ -90,7 +96,7 @@ async function carregarRecursos(token: string): Promise<RecursosCarregados> {
     // data_inicio e data_fim dentro deste objeto.
     getWasteReport(token, { ...intervaloDoMes(), agrupar: "motivo" }),
   ]);
-  return { user, users, restaurants, foods, stocks, waste, expiringStocks, usageOrder, alerts, motivos, relatorioMes };
+  return { user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes };
 }
 
 /**
@@ -136,13 +142,19 @@ export default function App() {
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [wasteRecords, setWasteRecords] = useState<WasteRecord[]>([]);
   const [expiringStocks, setExpiringStocks] = useState<EstoqueProximo[]>([]);
+  const [vencendoEmBreve, setVencendoEmBreve] = useState<EstoqueProximo[]>([]);
   const [usageOrder, setUsageOrder] = useState<EstoqueOrdenado[]>([]);
   const [alerts, setAlerts] = useState<AlertaValidade[]>([]);
   const [motivos, setMotivos] = useState<MotivoDesperdicio[]>([]);
   const [relatorioMes, setRelatorioMes] = useState<RelatorioDesperdicio | null>(null);
 
+  // Dia (AAAA-MM-DD) em que os dados foram carregados pela última vez.
+  // useRef guarda um valor entre renderizações sem redesenhar a tela quando muda.
+  const diaDosDados = useRef("");
+
   // Distribui a resposta de cada rota no estado compartilhado pelas telas.
   const aplicarRecursos = (resources: RecursosCarregados) => {
+    diaDosDados.current = localDateString();
     setUser(resources.user);
     setRestaurants(resources.restaurants);
     setUsers(resources.users);
@@ -150,6 +162,7 @@ export default function App() {
     setStockItems(resources.stocks);
     setWasteRecords(resources.waste);
     setExpiringStocks(resources.expiringStocks);
+    setVencendoEmBreve(resources.vencendoEmBreve);
     setUsageOrder(resources.usageOrder);
     setAlerts(resources.alerts);
     setMotivos(resources.motivos);
@@ -193,6 +206,48 @@ export default function App() {
       });
     // Limpeza: chamada pelo React antes de rodar o efeito de novo ou ao desmontar.
     return () => { active = false; };
+  }, [token]);
+
+  // Virada do dia: a situação de validade ("vencido", último dia, "próximo") é
+  // calculada pelo servidor no momento da consulta. Sem recarregar, um lote no
+  // último dia continuaria amarelo depois da meia-noite. Então recarregamos:
+  // 1. por um timer agendado para 00:00:05 do dia seguinte (horário do navegador);
+  // 2. ao voltar para a aba/janela, se o dia mudou enquanto ela estava escondida
+  //    ou o computador dormia (o navegador atrasa ou pausa timers nesses casos).
+  useEffect(() => {
+    if (!token) return;
+    let timer = 0;
+    let active = true;
+
+    // Recarrega só se o dia dos dados não é mais o dia de hoje.
+    const conferirDia = () => {
+      if (!active || !diaDosDados.current || diaDosDados.current === localDateString()) return;
+      carregarRecursos(token)
+        .then((resources) => { if (active) aplicarRecursos(resources); })
+        // Falha silenciosa: os dados antigos continuam na tela e a próxima
+        // gravação, volta à aba ou F5 tenta de novo.
+        .catch(() => undefined);
+    };
+
+    // Agenda o próximo disparo para 5 s depois da meia-noite e se reagenda.
+    const agendarMeiaNoite = () => {
+      const agora = new Date();
+      const proximaMeiaNoite = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 1, 0, 0, 5);
+      timer = window.setTimeout(() => { conferirDia(); agendarMeiaNoite(); }, proximaMeiaNoite.getTime() - agora.getTime());
+    };
+
+    const aoVoltarParaAba = () => { if (document.visibilityState === "visible") conferirDia(); };
+
+    agendarMeiaNoite();
+    document.addEventListener("visibilitychange", aoVoltarParaAba);
+    window.addEventListener("focus", conferirDia);
+    // Limpeza ao sair da conta: cancela o timer e remove os ouvintes.
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", aoVoltarParaAba);
+      window.removeEventListener("focus", conferirDia);
+    };
   }, [token]);
 
   // Exibe uma confirmação temporária na interface (some depois de 3,2 s).
@@ -442,10 +497,11 @@ export default function App() {
       return {
         id: stock.id,
         name: stock.alimento_nome,
-        category: stock.categoria.toUpperCase(),
+        category: stock.categoria.trim(),
         categoryClass,
-        expiry: stock.situacao === "vencido" ? "Vencido" : stock.situacao === "hoje" ? "Vence hoje" : `Vence em ${stock.dias_restantes} dia(s)`,
-        critical: stock.situacao === "vencido" || stock.situacao === "hoje",
+        // No dia da validade o lote ainda pode ser consumido: amarelo, não vermelho.
+        expiry: stock.situacao === "vencido" ? "Vencido" : stock.situacao === "hoje" ? "Último dia para consumo" : `Vence em ${stock.dias_restantes} dia(s)`,
+        critical: stock.situacao === "vencido", // vermelho só depois do último dia
         location: stock.localizacao,
         amount: `${formatQuantity(stock.quantidade_atual)} ${stock.medida}`,
       };
@@ -454,6 +510,17 @@ export default function App() {
   const expiringSoonCount = expiringStocks.filter((stock) => stock.situacao !== "vencido").length;
   const expiredCount = expiringStocks.filter((stock) => stock.situacao === "vencido").length;
   const wasteThisMonth = relatorioMes.total_registros;
+  // Painel da Sidebar: lotes que ainda não venceram e vencem em até 3 dias,
+  // do mais urgente (hoje) para o menos urgente. Os vencidos já aparecem no Dashboard.
+  const sidebarExpiring: SidebarExpiringItem[] = vencendoEmBreve
+    .filter((stock) => stock.situacao !== "vencido" && stock.dias_restantes <= DIAS_DESTAQUE)
+    .sort((a, b) => a.dias_restantes - b.dias_restantes)
+    .map((stock) => ({
+      id: stock.id,
+      name: stock.alimento_nome,
+      daysLeft: stock.dias_restantes,
+      amount: `${formatQuantity(stock.quantidade_atual)} ${stock.medida}`,
+    }));
   // Até 5 alertas para o sino do cabeçalho, com a medida do alimento buscada pelo lote.
   const notifications = alerts.slice(0, 5).map((alerta) => {
     const stock = stockItems.find((item) => item.id === alerta.estoque);
@@ -461,8 +528,9 @@ export default function App() {
     return {
       id: alerta.estoque,
       name: alerta.alimento,
-      expiry: alerta.mensagem,
-      critical: alerta.situacao === "vencido" || alerta.situacao === "hoje",
+      // A API manda "vence hoje"; na tela trocamos por "último dia para consumo".
+      expiry: alerta.situacao === "hoje" ? `${alerta.alimento}: último dia para consumo em ${alerta.localizacao}.` : alerta.mensagem,
+      critical: alerta.situacao === "vencido", // vermelho só depois do último dia
       location: alerta.localizacao,
       amount: `${formatQuantity(alerta.quantidade_atual)} ${food?.medida || ""}`.trim(),
     };
@@ -522,6 +590,9 @@ export default function App() {
         mobileOpen={mobileMenu}
         active={active}
         wasteThisMonth={wasteThisMonth}
+        expiringSoon={sidebarExpiring}
+        expiringDays={DIAS_DESTAQUE}
+        onOpenPriorities={() => { setActive("Prioridades"); setMobileMenu(false); }}
         onNavigate={(label) => { setActive(label); setMobileMenu(false); }}
         onCloseMobile={() => setMobileMenu(false)}
         onCollapse={() => setSidebarCollapsed(true)}

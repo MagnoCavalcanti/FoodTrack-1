@@ -4,6 +4,22 @@ import { StatCard } from "./StatCard";
 import type { ExpiringFood } from "./types";
 import { Button } from "./Button";
 
+// Palavras ignoradas ao montar a sigla ("Grãos e cereais" → "GC").
+const CONECTIVOS = new Set(["e", "de", "da", "do", "das", "dos"]);
+
+/**
+ * Sigla de 2 letras para o quadrado da categoria, que tem só 60px de largura.
+ * Uma palavra → 2 primeiras letras ("Hortifruti" → "HO").
+ * Várias palavras → inicial das 2 primeiras ("Temperos e condimentos" → "TC").
+ * O nome completo aparece ao lado, na linha de detalhes do lote.
+ */
+function siglaCategoria(categoria: string) {
+  const palavras = categoria.split(/\s+/).filter((palavra) => palavra && !CONECTIVOS.has(palavra.toLocaleLowerCase("pt-BR")));
+  if (palavras.length === 0) return "?";
+  const sigla = palavras.length === 1 ? palavras[0].slice(0, 2) : palavras[0][0] + palavras[1][0];
+  return sigla.toLocaleUpperCase("pt-BR");
+}
+
 /**
  * Diferente das outras páginas, o Dashboard NÃO recebe PageProps.
  * O App já calcula os números e entrega prontos; a página só desenha.
@@ -83,13 +99,13 @@ export default function DashboardPage({
             {/* Um <article> por lote: quadrado colorido da categoria | nome, prazo e local | botão de baixa */}
             {foodsExpiringToday.map((food) => (
               <article key={food.id} className="grid gap-4 border-b border-[var(--line)] p-5 last:border-b-0 sm:grid-cols-[60px_minmax(0,1fr)] lg:grid-cols-[60px_minmax(0,1fr)_165px] lg:items-center">
-                <div className={`grid h-[60px] place-items-center rounded-xl border text-xs font-bold ${food.categoryClass}`}>{food.category}</div>
+                <div title={food.category} aria-hidden="true" className={`grid h-[60px] place-items-center rounded-xl border text-base font-bold ${food.categoryClass}`}>{siglaCategoria(food.category)}</div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-bold">{food.name}</h3>
                     <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${food.critical ? "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]" : "border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-ink)]"}`}>{food.critical && "• "}{food.expiry}</span>
                   </div>
-                  <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm text-[var(--muted-strong)]"><span>{food.location}</span><span className="text-[var(--line-strong)]">•</span><span>{food.amount}</span></p>
+                  <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm text-[var(--muted-strong)]"><span className="font-semibold">{food.category || "Sem categoria"}</span><span className="text-[var(--line-strong)]">•</span><span>{food.location}</span><span className="text-[var(--line-strong)]">•</span><span>{food.amount}</span></p>
                 </div>
                 <div className="flex flex-row items-center gap-3 sm:col-start-2 lg:col-start-auto lg:flex-col lg:items-stretch">
                   {/* Arrow function: só chama onRegisterWaste quando clicar, passando o id deste lote */}

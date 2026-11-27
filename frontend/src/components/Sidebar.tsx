@@ -15,11 +15,42 @@ const navigation: { label: string; icon: IconName }[] = [
   { label: "Configurações", icon: "settings" },
 ];
 
+/** Lote destacado no painel "Vencem em até 3 dias". */
+export type SidebarExpiringItem = {
+  id: number;        // id do lote
+  name: string;      // nome do alimento
+  daysLeft: number;  // 0 = hoje é o último dia de consumo
+  amount: string;    // quantidade + medida, ex.: "2,5 Kg"
+};
+
+// Quantos lotes o painel lista; o resto fica no "Ver todos".
+const MAX_ITENS_PAINEL = 3;
+
+/** Texto da contagem regressiva: "Último dia", "Amanhã" ou "N dias". */
+function textoContagem(daysLeft: number) {
+  if (daysLeft <= 0) return "Último dia";
+  if (daysLeft === 1) return "Amanhã";
+  return `${daysLeft} dias`;
+}
+
+/**
+ * Todos ainda podem ser consumidos, então nada fica vermelho (vermelho = vencido).
+ * O último dia ganha o amarelo mais forte; os demais, contorno amarelo.
+ */
+function corContagem(daysLeft: number) {
+  return daysLeft <= 0
+    ? "border-[var(--warning-border)] bg-[var(--warning-button)] text-[var(--warning-ink)]"
+    : "border-[var(--warning-border)] bg-white text-[var(--warning-ink)]";
+}
+
 type SidebarProps = {
   collapsed: boolean;      // desktop: menu recolhido (só ícones, 84px)
   mobileOpen: boolean;     // celular: menu aberto por cima da tela
   active: string;          // tela atual, para destacar o item
   wasteThisMonth: number;  // número mostrado no cartão verde do rodapé
+  expiringSoon: SidebarExpiringItem[]; // lotes que vencem em breve, do mais urgente ao menos
+  expiringDays: number;    // janela do painel em dias (3)
+  onOpenPriorities: () => void;
   onNavigate: (label: string) => void;
   onCloseMobile: () => void;
   onCollapse: () => void;
@@ -36,7 +67,9 @@ type SidebarProps = {
  * - Desktop: o menu fica sempre visível (lg:translate-x-0), largo (268px) ou
  *   recolhido (84px), conforme "collapsed".
  */
-export function Sidebar({ collapsed, mobileOpen, active, wasteThisMonth, onNavigate, onCloseMobile, onCollapse, onExpand, onSupport }: SidebarProps) {
+export function Sidebar({ collapsed, mobileOpen, active, wasteThisMonth, expiringSoon, expiringDays, onOpenPriorities, onNavigate, onCloseMobile, onCollapse, onExpand, onSupport }: SidebarProps) {
+  const total = expiringSoon.length;
+  const titulo = `Vencem em até ${expiringDays} dias`;
   return (
     <>
       {/* Celular: fundo escuro atrás do menu aberto. Clicar nele fecha o menu. */}
@@ -53,7 +86,7 @@ export function Sidebar({ collapsed, mobileOpen, active, wasteThisMonth, onNavig
           {collapsed && (
             <button
               onClick={onExpand}
-              className="hidden size-11 place-items-center rounded-xl bg-[var(--brand)] text-white shadow-[0_5px_16px_rgba(7,150,105,0.22)] transition hover:bg-[var(--brand-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] lg:grid"
+              className="hidden size-11 place-items-center rounded-xl bg-[var(--brand)] text-white shadow-[0_5px_16px_color-mix(in_srgb,var(--brand)_22%,transparent)] transition hover:bg-[var(--brand-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] lg:grid"
               aria-label="Abrir menu lateral"
               aria-expanded="false"
               title="Abrir menu"
@@ -81,7 +114,7 @@ export function Sidebar({ collapsed, mobileOpen, active, wasteThisMonth, onNavig
         </div>
 
         {/* ---------- Itens de navegação ---------- */}
-        <nav className="mt-4 flex-1 px-4" aria-label="Navegação principal">
+        <nav className="mt-4 min-h-0 flex-1 overflow-y-auto px-4 pb-4" aria-label="Navegação principal">
           <div className="space-y-1.5">
             {/* .map transforma cada item da lista em um <button>. "key" ajuda o
                 React a identificar cada item entre renderizações. O item ativo
@@ -94,6 +127,46 @@ export function Sidebar({ collapsed, mobileOpen, active, wasteThisMonth, onNavig
               </button>
             ))}
           </div>
+
+          {/* ---------- Painel "Vencem em até 3 dias" ----------
+              Usa o espaço livre abaixo do menu para destacar os lotes que viram
+              desperdício se não forem usados logo. Recolhido, vira um ícone com o total. */}
+          <button
+            onClick={onOpenPriorities}
+            title={`${total} lote(s) — ${titulo.toLowerCase()}`}
+            aria-label={`${titulo}: ${total} lote(s). Ver itens prioritários`}
+            className={`relative mx-auto mt-6 hidden size-11 place-items-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--warning)] ${total > 0 ? "border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-strong)] hover:bg-[var(--warning-button)]" : "border-[var(--line)] text-[var(--icon)] hover:bg-[var(--surface-soft)]"} ${collapsed ? "lg:grid" : ""}`}
+          >
+            <Icon name="calendar" size={18} />
+            {total > 0 && <span className="absolute -right-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-[var(--danger)] px-1 text-[0.7rem] font-bold leading-5 text-white">{total}</span>}
+          </button>
+
+          <section aria-label={titulo} className={`mt-6 rounded-2xl border p-3 ${total > 0 ? "border-[var(--warning-border)] bg-[var(--warning-soft)]" : "border-[var(--line)] bg-[var(--surface-soft)]"} ${collapsed ? "lg:hidden" : ""}`}>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className={`flex items-center gap-2 text-xs font-bold uppercase tracking-[0.06em] ${total > 0 ? "text-[var(--warning-ink)]" : "text-[var(--muted-strong)]"}`}><Icon name="calendar" size={15} /> {titulo}</h2>
+              {total > 0 && <span className="grid min-w-6 place-items-center rounded-full bg-[var(--danger)] px-1.5 text-xs font-bold leading-6 text-white">{total}</span>}
+            </div>
+            {total === 0
+              ? <p className="mt-2 px-1 text-xs text-[var(--muted-strong)]">Nenhum lote vence nos próximos {expiringDays} dias.</p>
+              : <>
+                <ul className="mt-2 space-y-1">
+                  {expiringSoon.slice(0, MAX_ITENS_PAINEL).map((item) => (
+                    <li key={item.id}>
+                      <button onClick={onOpenPriorities} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/70 focus-visible:outline-2 focus-visible:outline-[var(--warning)]">
+                        <span className="min-w-0 flex-1">
+                          <strong className="block truncate text-sm text-[var(--ink)]">{item.name}</strong>
+                          <span className="block truncate text-xs text-[var(--muted-strong)]">{item.amount}</span>
+                        </span>
+                        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold ${corContagem(item.daysLeft)}`}>{textoContagem(item.daysLeft)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button onClick={onOpenPriorities} className="mt-1 flex min-h-10 w-full items-center justify-center gap-1 rounded-lg text-xs font-bold text-[var(--warning-ink)] hover:bg-white/70">
+                  {total > MAX_ITENS_PAINEL ? `Ver todos (${total})` : "Ver itens prioritários"} <Icon name="chevron" size={14} />
+                </button>
+              </>}
+          </section>
         </nav>
 
         {/* ---------- Rodapé: cartão com o total de registros de desperdício no mês ---------- */}

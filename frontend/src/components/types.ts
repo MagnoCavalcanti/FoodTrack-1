@@ -21,10 +21,10 @@ import type { User } from "../api/tipos/usuario";
 export type ExpiringFood = {
   id: number;            // id do lote
   name: string;          // nome do alimento
-  category: string;      // categoria em MAIÚSCULAS
+  category: string;      // categoria como foi cadastrada, ex.: "Hortifruti"
   categoryClass: string; // classe de cor: "cat-red", "cat-blue", "cat-green" ou "cat-indigo"
-  expiry: string;        // texto, ex.: "Vence hoje"
-  critical: boolean;     // true se vencido ou vence hoje (fica vermelho)
+  expiry: string;        // texto, ex.: "Último dia para consumo"
+  critical: boolean;     // true só se já venceu (fica vermelho); o último dia fica amarelo
   location: string;
   amount: string;        // quantidade + medida, ex.: "2,5 Kg"
 };

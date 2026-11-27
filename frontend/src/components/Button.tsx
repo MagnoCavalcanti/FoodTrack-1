@@ -21,8 +21,8 @@ const BASE = "inline-flex items-center justify-center gap-2 rounded-xl text-sm f
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-[var(--brand)] text-white hover:bg-[var(--brand-dark)] focus-visible:outline-[var(--brand)]",
   secondary: "border border-[var(--line)] bg-white text-[var(--muted-strong)] hover:border-[var(--brand)] hover:text-[var(--brand-dark)] focus-visible:outline-[var(--brand)]",
-  danger: "bg-[var(--danger)] text-white hover:bg-[var(--danger-bright)] focus-visible:outline-[var(--danger)]",
-  dangerSoft: "border border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white focus-visible:outline-[var(--danger)]",
+  danger: "bg-[var(--danger)] text-white hover:bg-[var(--danger-dark)] focus-visible:outline-[var(--danger)]",
+  dangerSoft: "border border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)] hover:border-[var(--danger)] hover:bg-[var(--danger)] hover:text-white focus-visible:outline-[var(--danger)]",
   warning: "bg-[var(--warning-button)] text-[var(--warning-ink)] hover:bg-[var(--warning-bright)] focus-visible:outline-[var(--warning)]",
   ghost: "text-[var(--brand-dark)] hover:bg-[var(--brand-soft)] focus-visible:outline-[var(--brand)]",
   ghostDanger: "text-[var(--danger)] hover:bg-[var(--danger-soft)] focus-visible:outline-[var(--danger)]",

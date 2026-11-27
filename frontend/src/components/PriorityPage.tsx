@@ -34,20 +34,23 @@ export default function PriorityPage({ navigate, openWaste, expiringStocks, usag
       name: stock.alimento_nome,
       category: stock.categoria,
       amount: `${formatQuantity(stock.quantidade_atual)} ${stock.medida}`,
-      expiry: days === null ? "Sem validade" : days < 0 ? "Vencido" : days === 0 ? "Vence hoje" : `Vence em ${days} dia(s)`,
-      critical: alerta?.situacao === "vencido" || alerta?.situacao === "hoje",
+      expiry: days === null ? "Sem validade" : days < 0 ? "Vencido" : days === 0 ? "Último dia para consumo" : `Vence em ${days} dia(s)`,
+      // Vermelho só depois do último dia de consumo; o próprio dia da validade fica amarelo.
+      critical: alerta?.situacao === "vencido",
+      // Filtro "Até amanhã": vencidos + último dia (precisam de ação agora).
+      urgent: alerta?.situacao === "vencido" || alerta?.situacao === "hoje",
     };
   });
-  // Aplica o filtro: "Todos" mostra tudo; "Até amanhã" mostra só os críticos;
+  // Aplica o filtro: "Todos" mostra tudo; "Até amanhã" mostra vencidos e último dia;
   // qualquer outro valor é uma categoria.
-  const visible = priorities.filter((item) => filter === "Todos" || (filter === "Até amanhã" ? item.critical : item.category === filter));
+  const visible = priorities.filter((item) => filter === "Todos" || (filter === "Até amanhã" ? item.urgent : item.category === filter));
   return (
     <>
       <PageHeader eyebrow="Ação preventiva" title="Itens Prioritários" description="A ordem de uso é a calculada pelo servidor, da validade mais próxima para a mais distante." actions={<Button variant="secondary" onClick={() => navigate("Dashboard")}>Voltar ao dashboard</Button>} />
       <div className="grid gap-4 sm:grid-cols-3">
         <Summary label="Dentro do prazo" value={String(atencao)} detail={`Vencem ${prazoAlerta}`} icon="calendar" tone="warning" />
-        <Summary label="Vencem hoje" value={String(vencemHoje)} detail="Situação informada pela API" icon="trash" tone="danger" />
-        <Summary label="Já vencidos" value={String(vencidos)} detail="Ainda há quantidade em estoque" icon="chart" tone="warning" />
+        <Summary label="Último dia de consumo" value={String(vencemHoje)} detail="Validade é hoje; ainda podem ser usados" icon="calendar" tone="warning" />
+        <Summary label="Já vencidos" value={String(vencidos)} detail="Ainda há quantidade em estoque" icon="trash" tone="danger" />
       </div>
       <section className="mt-6 overflow-hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow)]">
         <div className="flex flex-col gap-4 border-b border-[var(--line)] p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">

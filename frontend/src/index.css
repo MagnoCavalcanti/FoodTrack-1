@@ -31,7 +31,7 @@
   --success: #10b981;
   /* Vermelho: vencidos, erros, excluir, desperdício */
   --danger: #e11d48;
-  --danger-bright: #f43f5e;
+  --danger-dark: #be123c; /* hover do vermelho (escurece, igual ao verde) */
   --danger-soft: #fff1f3;
   --danger-border: #fecdd5;
   /* Amarelo/laranja: atenção, validade próxima */
@@ -102,9 +102,9 @@ button:active {
  * O App escolhe a classe pelo nome da categoria (carne, pescado, hortifruti, outros).
  */
 .cat-red {
-  border-color: #fecdd3;
-  background: #fff1f2;
-  color: #e11d48;
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .cat-blue {
@@ -114,9 +114,9 @@ button:active {
 }
 
 .cat-green {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #059669;
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 
 .cat-indigo {
