@@ -87,7 +87,10 @@ export async function request<T>(path: string, token?: string, init: RequestInit
   if (!response.ok) {
     // O Django devolve erros assim: { "nome": ["Campo obrigatório."], "detail": "..." }.
     // Aqui isso vira um texto único: "nome: Campo obrigatório. ...".
-    const message = typeof body === "object" && body !== null
+    // Erros gerais podem vir como lista solta: ["Esta categoria está em uso..."].
+    const message = Array.isArray(body)
+      ? body.map(String).join(" ")
+      : typeof body === "object" && body !== null
       ? Object.entries(body).map(([field, value]) => {
         const text = Array.isArray(value) ? value.join(" ") : String(value);
         // "detail" é a mensagem geral; não precisa mostrar o nome do campo.

@@ -156,7 +156,7 @@ export function WasteForm({ foods, stocks, motivos, form, error, onChange, onErr
                 ? formatarQuantidadeBaixa(novo.minimo)
                 : limitarQuantidadeBaixa(form.quantidade, novo.maximo, novo.inteira);
             onChange({ ...form, estoque, quantidade });
-          }} className="field"><option value="">Selecione um alimento e local</option>{stocks.map((stock) => { const food = foodById.get(stock.alimento); return <option key={stock.id} value={stock.id}>{food?.nome || `Alimento ${stock.alimento}`} · {stock.localizacao} ({formatQuantity(stock.quantidade_atual)} {food?.medida || ""})</option>; })}</select></label>
+          }} className="field"><option value="">Selecione um alimento e local</option>{stocks.map((stock) => { const food = foodById.get(stock.alimento); return <option key={stock.id} value={stock.id}>{food?.nome || `Alimento ${stock.alimento}`} · {stock.localizacao_nome} ({formatQuantity(stock.quantidade_atual)} {food?.medida || ""})</option>; })}</select></label>
           {/* Campo Quantidade. (() => {...})() é uma função criada e chamada na hora,
               para poder calcular valorRange antes de devolver o JSX.
               - Com saldo: slider (range) + campo numérico, ambos ligados à mesma quantidade.

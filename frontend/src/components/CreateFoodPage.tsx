@@ -1,6 +1,5 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ajustarQuantidadeAMedida, medidaInteira } from "../api/formatacao";
-import { CATEGORIAS_ALIMENTO } from "../api/tipos/alimento";
 import type { PageProps } from "./types";
 import { Field } from "./Field";
 import { FormSection } from "./FormSection";
@@ -8,44 +7,41 @@ import { MiniIcon } from "./MiniIcon";
 import { PageHeader } from "./PageHeader";
 import { Review } from "./Review";
 import { Button } from "./Button";
-
-/** Opção que libera o campo para digitar uma categoria nova. */
-const OUTRA_CATEGORIA = "Outros";
+import { useCadastrosDoRestaurante } from "./useCadastrosDoRestaurante";
 
 /**
  * Tela "Cadastrar Alimento".
  * Um único formulário cria DUAS coisas na API: o alimento e o primeiro lote
  * de estoque dele. Quem faz as duas chamadas é o App (saveFood).
  *
+ * Categoria e local de armazenamento são escolhidos entre os cadastros do
+ * restaurante (GET /categorias/ e /locais-armazenamento/). Esta tela não cria
+ * esses cadastros: isso é feito só em Configurações.
+ *
  * A tela tem dois "modos":
  * - formulário (submitted = false);
  * - tela de sucesso "Alimento cadastrado" (submitted = true).
  */
-export default function CreateFoodPage({ navigate, notify, saveFood, user, restaurants, foods }: PageProps) {
+export default function CreateFoodPage({ navigate, notify, saveFood, user, restaurants, token }: PageProps) {
   const [submitted, setSubmitted] = useState(false);
   // Valores iniciais (vazios). Guardado em variável para poder "zerar" o formulário em "Cadastrar outro".
-  const initialForm = { name: "", category: "", newCategory: "", quantity: "", unit: "Kg", validity: "", location: "", restaurant: "" };
+  // category e location guardam o id (em texto, como todo valor de <select>).
+  const initialForm = { name: "", category: "", quantity: "", unit: "Kg", validity: "", location: "", restaurant: "" };
   const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false); // true enquanto a API responde (trava o botão)
   const [error, setError] = useState("");
-  // Lista fixa + categorias já usadas em alimentos do restaurante, para que uma
-  // categoria nova cadastrada por "Outros" apareça como opção nos próximos cadastros.
-  const categorias = useMemo(() => {
-    // 1. Lista fixa sem "Outros" (ele é adicionado manualmente no fim do select).
-    const fixas = CATEGORIAS_ALIMENTO.filter((categoria) => categoria !== OUTRA_CATEGORIA);
-    // 2. Versão minúscula das fixas, para comparar sem diferenciar maiúsculas ("carnes" = "Carnes").
-    const conhecidas = new Set(fixas.map((categoria) => categoria.toLocaleLowerCase("pt-BR")));
-    // 3. Categorias já cadastradas que NÃO estão na lista fixa, sem repetição e em ordem alfabética.
-    const cadastradas = [...new Set(foods.map((food) => food.categoria.trim()))]
-      .filter((categoria) => categoria && !conhecidas.has(categoria.toLocaleLowerCase("pt-BR")) && categoria.toLocaleLowerCase("pt-BR") !== OUTRA_CATEGORIA.toLocaleLowerCase("pt-BR"))
-      .sort((a, b) => a.localeCompare(b, "pt-BR"));
-    // 4. Junta as duas listas. "..." (spread) espalha os itens de cada array no novo array.
-    return [...fixas, ...cadastradas];
-  }, [foods]); // só recalcula quando a lista de alimentos muda
-  // true quando o usuário escolheu "Outros" → aparece o campo "Nova categoria".
-  const outraCategoria = form.category === OUTRA_CATEGORIA;
-  // Categoria que vai para a API: a digitada em "Outros" ou a escolhida na lista.
-  const categoriaFinal = outraCategoria ? form.newCategory.trim() : form.category;
+  // Restaurante dos cadastros: o superusuário escolhe no formulário; o usuário comum usa o da conta.
+  const restauranteEscolhido = user.is_superuser ? Number(form.restaurant) || undefined : undefined;
+  // Sem restaurante escolhido, o superusuário ainda não tem listas para ver (a API nem é chamada).
+  const listasAtivas = !user.is_superuser || restauranteEscolhido !== undefined;
+  const { categorias, locais, carregando, erro: erroCadastros } = useCadastrosDoRestaurante(token, restauranteEscolhido, listasAtivas);
+  // Listas carregadas e vazias: não há como cadastrar até criar os itens em Configurações.
+  const semCategorias = listasAtivas && !carregando && !erroCadastros && categorias.length === 0;
+  const semLocais = listasAtivas && !carregando && !erroCadastros && locais.length === 0;
+  const podeEnviar = listasAtivas && !carregando && !erroCadastros && !semCategorias && !semLocais;
+  // Nomes exibidos no resumo lateral.
+  const nomeCategoria = categorias.find((item) => String(item.id) === form.category)?.nome;
+  const nomeLocal = locais.find((item) => String(item.id) === form.location)?.nome;
 
   // Atualiza um campo mantendo os valores já digitados nos demais.
   // [key] entre colchetes = usa o VALOR da variável como nome da chave (ex.: update("name", "Arroz")).
@@ -56,9 +52,9 @@ export default function CreateFoodPage({ navigate, notify, saveFood, user, resta
     event.preventDefault(); // sem isso o navegador recarregaria a página
     setSaving(true);
     setError("");
-    // Validação extra: escolheu "Outros" mas não digitou o nome da categoria.
-    if (!categoriaFinal) {
-      setError("Digite o nome da nova categoria.");
+    // Validação extra: as listas precisam existir e os dois itens precisam ter sido escolhidos.
+    if (!podeEnviar || !form.category || !form.location) {
+      setError("Escolha uma categoria e um local de armazenamento cadastrados em Configurações.");
       setSaving(false);
       return;
     }
@@ -66,11 +62,11 @@ export default function CreateFoodPage({ navigate, notify, saveFood, user, resta
       // App executa a criação do alimento e, em seguida, do estoque inicial.
       await saveFood({
         nome: form.name,
-        categoria: categoriaFinal,
+        categoria: Number(form.category), // id da categoria
         medida: form.unit,
         quantidade: form.quantity,
         validade: form.validity,
-        localizacao: form.location,
+        localizacao: Number(form.location), // id do local
         // Só o superusuário envia o restaurante. "...{}" não acrescenta nada.
         ...(user.is_superuser ? { restaurante: Number(form.restaurant) } : {}),
       });
@@ -95,13 +91,13 @@ export default function CreateFoodPage({ navigate, notify, saveFood, user, resta
       <form onSubmit={submit} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_330px]">
         <div className="space-y-6">
           {/* Bloco 1: dados do ALIMENTO (vão para POST /alimentos/).
-              A categoria é um select; "Outros" mostra um campo extra para digitar.
-              O superusuário também escolhe o restaurante. */}
+              A categoria é um select com as categorias do restaurante (valor = id).
+              O superusuário escolhe primeiro o restaurante: as listas dependem dele. */}
           <FormSection title="Informações do alimento" description="Dados de identificação e classificação.">
             <Field label="Nome do alimento" required><input required value={form.name} onChange={(e) => update("name", e.target.value)} className="field" placeholder="Ex.: Filé de peito de frango" /></Field>
-            <Field label="Categoria" required><select required value={form.category} onChange={(e) => update("category", e.target.value)} className="field"><option value="">Selecione</option>{categorias.map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}<option value={OUTRA_CATEGORIA}>Outros (digitar nova)</option></select></Field>
-            {outraCategoria && <Field label="Nova categoria" required><input required autoFocus maxLength={60} value={form.newCategory} onChange={(e) => update("newCategory", e.target.value)} className="field" placeholder="Ex.: Doces e sobremesas" /></Field>}
-            {user.is_superuser && <Field label="Restaurante" required><select required value={form.restaurant} onChange={(e) => update("restaurant", e.target.value)} className="field"><option value="">Selecione</option>{restaurants.map((restaurant) => <option key={restaurant.id} value={restaurant.id}>{restaurant.nome}</option>)}</select></Field>}
+            {/* Trocar o restaurante limpa categoria e local, que pertencem ao restaurante anterior. */}
+            {user.is_superuser && <Field label="Restaurante" required><select required value={form.restaurant} onChange={(e) => { const restaurant = e.target.value; setForm((current) => ({ ...current, restaurant, category: "", location: "" })); }} className="field"><option value="">Selecione</option>{restaurants.map((restaurant) => <option key={restaurant.id} value={restaurant.id}>{restaurant.nome}</option>)}</select></Field>}
+            <Field label="Categoria" required><select required disabled={!listasAtivas || carregando || categorias.length === 0} value={form.category} onChange={(e) => update("category", e.target.value)} className="field disabled:opacity-70"><option value="">{carregando ? "Carregando…" : "Selecione"}</option>{categorias.map((categoria) => <option key={categoria.id} value={categoria.id}>{categoria.nome}</option>)}</select></Field>
           </FormSection>
           {/* Bloco 2: dados do primeiro LOTE (vão para POST /estoques/).
               Ao trocar a unidade para un/maço/caixa, a quantidade perde as casas decimais. */}
@@ -109,17 +105,24 @@ export default function CreateFoodPage({ navigate, notify, saveFood, user, resta
             <Field label="Quantidade inicial" required><input required value={form.quantity} onChange={(e) => update("quantity", ajustarQuantidadeAMedida(e.target.value, form.unit))} className="field" type="number" min="0" step={medidaInteira(form.unit) ? 1 : "any"} placeholder={medidaInteira(form.unit) ? "0" : "0,0"} /></Field>
             <Field label="Unidade" required><select value={form.unit} onChange={(e) => { const unit = e.target.value; setForm((current) => ({ ...current, unit, quantity: ajustarQuantidadeAMedida(current.quantity, unit) })); }} className="field"><option>Kg</option><option>g</option><option>L</option><option>ml</option><option value="un">Unidade</option><option value="maço">Maço</option><option value="caixa">Caixa</option></select></Field>
             <Field label="Validade do estoque"><input value={form.validity} onChange={(e) => update("validity", e.target.value)} className="field" type="date" /></Field>
-            <Field label="Local de armazenamento" required><input required maxLength={150} value={form.location} onChange={(e) => update("location", e.target.value)} className="field" placeholder="Ex.: Câmara fria" /></Field>
+            <Field label="Local de armazenamento" required><select required disabled={!listasAtivas || carregando || locais.length === 0} value={form.location} onChange={(e) => update("location", e.target.value)} className="field disabled:opacity-70"><option value="">{carregando ? "Carregando…" : "Selecione"}</option>{locais.map((local) => <option key={local.id} value={local.id}>{local.nome}</option>)}</select></Field>
           </FormSection>
+          {/* Avisos sobre as listas de categoria e local. Elas só são criadas em Configurações. */}
+          {user.is_superuser && !listasAtivas && <p className="rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)]">Escolha o restaurante para carregar as categorias e os locais de armazenamento dele.</p>}
+          {erroCadastros && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]">{erroCadastros}</p>}
+          {(semCategorias || semLocais) && <div className="flex flex-col gap-3 rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)] sm:flex-row sm:items-center sm:justify-between">
+            <p>{semCategorias && semLocais ? "Este restaurante ainda não tem categorias nem locais de armazenamento." : semCategorias ? "Este restaurante ainda não tem categorias." : "Este restaurante ainda não tem locais de armazenamento."} O cadastro é feito em Configurações{user.is_superuser || user.perfil === "proprietario" || user.perfil === "gerente" ? "" : " por um proprietário ou gerente"}.</p>
+            <Button variant="warning" size="sm" onClick={() => navigate("Configurações")}>Abrir Configurações</Button>
+          </div>}
           {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]">{error}</p>}
         </div>
         {/* Resumo lateral: atualiza sozinho a cada tecla, porque lê do mesmo estado "form".
             "sticky top-24" o mantém visível ao rolar. O botão de enviar fica aqui. */}
         <aside className="sticky top-24 rounded-2xl border border-[var(--line)] bg-white p-5 shadow-[var(--shadow)]">
           <h2 className="font-bold">Resumo do cadastro</h2>
-          <div className="mt-5 space-y-4 text-sm"><Review label="Alimento" value={form.name || "Não informado"} /><Review label="Categoria" value={categoriaFinal || "Não informada"} /><Review label="Quantidade" value={form.quantity ? `${form.quantity} ${form.unit}` : "Não informada"} /><Review label="Validade do estoque" value={form.validity ? new Date(`${form.validity}T12:00`).toLocaleDateString("pt-BR") : "Não informada"} /><Review label="Local" value={form.location || "Não informado"} /></div>
+          <div className="mt-5 space-y-4 text-sm"><Review label="Alimento" value={form.name || "Não informado"} /><Review label="Categoria" value={nomeCategoria || "Não informada"} /><Review label="Quantidade" value={form.quantity ? `${form.quantity} ${form.unit}` : "Não informada"} /><Review label="Validade do estoque" value={form.validity ? new Date(`${form.validity}T12:00`).toLocaleDateString("pt-BR") : "Não informada"} /><Review label="Local" value={nomeLocal || "Não informado"} /></div>
           <p className="mt-5 rounded-xl bg-[var(--brand-soft)] p-3 text-xs leading-relaxed text-[var(--brand-dark)]">Os alertas de validade serão calculados automaticamente após o cadastro.</p>
-          <Button type="submit" disabled={saving} fullWidth className="mt-5">{saving ? "Salvando…" : "Cadastrar alimento e estoque"}</Button>
+          <Button type="submit" disabled={saving || !podeEnviar} fullWidth className="mt-5">{saving ? "Salvando…" : "Cadastrar alimento e estoque"}</Button>
           <Button variant="secondary" onClick={() => navigate("Estoque")} fullWidth className="mt-2">Cancelar</Button>
         </aside>
       </form>

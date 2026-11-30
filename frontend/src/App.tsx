@@ -311,7 +311,8 @@ export default function App() {
   // ======================================================================
 
   // Cadastro é composto por duas operações: primeiro alimento, depois estoque.
-  const submitFood = async (data: { nome: string; categoria: string; medida: string; quantidade: string; validade: string; localizacao: string; restaurante?: number }) => {
+  // categoria e localizacao chegam como ids dos cadastros do restaurante (Configurações).
+  const submitFood = async (data: { nome: string; categoria: number; medida: string; quantidade: string; validade: string; localizacao: number; restaurante?: number }) => {
     const food = await createFood(token, {
       nome: data.nome,
       categoria: data.categoria,
@@ -491,6 +492,7 @@ export default function App() {
   // Os valores abaixo são DERIVADOS: recalculados a cada renderização a partir do estado.
 
   // Monta a visão do painel com a classificação que o servidor já calculou.
+  // proximos-vencimento e alertas/validade já devolvem categoria e local como texto (nome).
   const foodById = new Map(foodItems.map((food) => [food.id, food]));
   const prazoAlerta = textoDoPrazo(user, restaurants);
   // Converte cada lote próximo do vencimento (formato da API) para o formato do cartão
@@ -636,7 +638,7 @@ export default function App() {
               foodCount={foodItems.length}
               stockCount={stockItems.length}
               stocksWithoutValidity={stockItems.filter((item) => !item.validade).length}
-              categoryCount={new Set(foodItems.map((food) => food.categoria)).size}
+              categoryCount={new Set(foodItems.map((food) => food.categoria_nome)).size}
               navigate={setActive}
               onRegisterWaste={openWaste}
             />

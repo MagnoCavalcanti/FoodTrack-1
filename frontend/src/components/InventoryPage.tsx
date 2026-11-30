@@ -10,6 +10,7 @@ import { PageHeader } from "./PageHeader";
 import { StatusBadge } from "./StatusBadge";
 import { Summary } from "./Summary";
 import { Button } from "./Button";
+import { useCadastrosDoRestaurante } from "./useCadastrosDoRestaurante";
 
 /**
  * Uma linha da tabela de estoque: dados do lote (StockItem) + dados do
@@ -21,7 +22,9 @@ type InventoryRow = {
   category: string;
   stock: string;     // quantidade formatada + medida, ex.: "2,5 Kg"
   quantity: string;  // quantidade crua, ex.: "2.500" (usada no formulário de edição)
-  location: string;
+  location: string;  // nome do local (localizacao_nome)
+  locationId: number; // id do local, usado no select da edição
+  restaurant: number; // restaurante do alimento (define quais locais podem ser escolhidos)
   validity: string;  // validade formatada dd/mm/aaaa ou "Não informada"
   status: string;    // "Vencido" | "Atenção" | "Em dia" | "Sem validade"
   entry: string;     // data de entrada AAAA-MM-DD
@@ -31,17 +34,22 @@ type InventoryRow = {
  * Tela "Estoque de Alimentos".
  * Junta alimento e estoque para exibir, filtrar e editar os registros de inventário.
  */
-export default function InventoryPage({ navigate, notify, foods, stocks, restaurants, expiringStocks, saveStock, openWaste }: PageProps) {
+export default function InventoryPage({ navigate, notify, foods, stocks, restaurants, expiringStocks, saveStock, openWaste, user, token }: PageProps) {
   // ---------- Estado dos filtros ----------
   const [query, setQuery] = useState("");          // texto da busca
   const [category, setCategory] = useState("Todas");
   const [status, setStatus] = useState("Todos");
   // ---------- Estado do modal de edição ----------
   const [detail, setDetail] = useState<InventoryRow | null>(null); // linha sendo editada (null = modal fechado)
+  // localizacao guarda o id do local (em texto, como todo valor de <select>).
   const [editForm, setEditForm] = useState({ quantidade_atual: "", localizacao: "", validade: "", entrada: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const today = localDateString();
+  // Locais do restaurante do lote em edição. Só busca com o modal aberto.
+  // O superusuário informa o restaurante do alimento; o usuário comum usa o da conta.
+  const { locais, carregando: carregandoLocais, erro: erroLocais } = useCadastrosDoRestaurante(token, user.is_superuser ? detail?.restaurant : undefined, detail !== null);
+  const semLocais = detail !== null && !carregandoLocais && !erroLocais && locais.length === 0;
   // Dicionário id do lote → situação calculada pelo servidor ("vencido", "hoje", "proximo").
   // useMemo só recalcula quando expiringStocks muda.
   const alertaPorEstoque = useMemo(() => new Map(expiringStocks.map((stock) => [stock.id, stock.situacao])), [expiringStocks]);
@@ -69,10 +77,12 @@ export default function InventoryPage({ navigate, notify, foods, stocks, restaur
     return [{
       id: stock.id,
       name: food.nome,
-      category: food.categoria,
+      category: food.categoria_nome,
       stock: `${formatQuantity(stock.quantidade_atual)} ${food.medida}`,
       quantity: stock.quantidade_atual,
-      location: stock.localizacao,
+      location: stock.localizacao_nome,
+      locationId: stock.localizacao,
+      restaurant: food.restaurante,
       validity: stock.validade ? new Date(`${stock.validade}T00:00:00`).toLocaleDateString("pt-BR") : "Não informada",
       status: stockStatus,
       entry: stock.entrada,
@@ -93,7 +103,7 @@ export default function InventoryPage({ navigate, notify, foods, stocks, restaur
   // Abre o modal de edição já preenchido com os dados do lote clicado.
   const openDetails = (item: InventoryRow) => {
     setDetail(item);
-    setEditForm({ quantidade_atual: item.quantity, localizacao: item.location, validade: stocks.find((stock) => stock.id === item.id)?.validade || "", entrada: item.entry });
+    setEditForm({ quantidade_atual: item.quantity, localizacao: String(item.locationId), validade: stocks.find((stock) => stock.id === item.id)?.validade || "", entrada: item.entry });
     setError("");
   };
   // Envio do modal: grava pelo App (saveStock), fecha o modal e mostra o Toast.
@@ -106,7 +116,7 @@ export default function InventoryPage({ navigate, notify, foods, stocks, restaur
     try {
       await saveStock(detail.id, {
         quantidade_atual: editForm.quantidade_atual,
-        localizacao: editForm.localizacao,
+        localizacao: Number(editForm.localizacao), // id do local
         validade: editForm.validade || null, // campo vazio vira null (lote sem validade)
         entrada: editForm.entrada,
       });
@@ -118,8 +128,8 @@ export default function InventoryPage({ navigate, notify, foods, stocks, restaur
       setSaving(false); // roda com sucesso ou erro: destrava o botão
     }
   };
-  // Lista de categorias sem repetição, para o select de filtro.
-  const categories = [...new Set(foods.map((food) => food.categoria))];
+  // Nomes de categoria sem repetição, para o select de filtro.
+  const categories = [...new Set(foods.map((food) => food.categoria_nome))];
 
   return (
     <>
@@ -156,11 +166,14 @@ export default function InventoryPage({ navigate, notify, foods, stocks, restaur
           A quantidade usa a medida do alimento: passo 1 para un/maço/caixa, livre para kg/L. */}
       {detail && <Modal title={`Editar estoque: ${detail.name}`} close={() => setDetail(null)}><form onSubmit={updateDetails} className="grid gap-4 sm:grid-cols-2">
         <Field label={`Quantidade (${foods.find((food) => food.nome === detail.name)?.medida || ""})`} required><input required min="0" step={medidaInteira(foods.find((food) => food.nome === detail.name)?.medida) ? 1 : "any"} type="number" value={editForm.quantidade_atual} onChange={(event) => setEditForm((current) => ({ ...current, quantidade_atual: ajustarQuantidadeAMedida(event.target.value, foods.find((food) => food.nome === detail.name)?.medida) }))} className="field" /></Field>
-        <Field label="Localização" required><input required maxLength={150} value={editForm.localizacao} onChange={(event) => setEditForm((current) => ({ ...current, localizacao: event.target.value }))} className="field" /></Field>
+        <Field label="Localização" required><select required disabled={carregandoLocais || locais.length === 0} value={editForm.localizacao} onChange={(event) => setEditForm((current) => ({ ...current, localizacao: event.target.value }))} className="field disabled:opacity-70">{carregandoLocais ? <option value={editForm.localizacao}>Carregando…</option> : <><option value="">Selecione</option>{locais.map((local) => <option key={local.id} value={local.id}>{local.nome}</option>)}</>}</select></Field>
         <Field label="Validade"><input type="date" value={editForm.validade} onChange={(event) => setEditForm((current) => ({ ...current, validade: event.target.value }))} className="field" /></Field>
         <Field label="Data de entrada" required><input required type="date" value={editForm.entrada} onChange={(event) => setEditForm((current) => ({ ...current, entrada: event.target.value }))} className="field" /></Field>
+        {/* Os locais são cadastrados só em Configurações. */}
+        {semLocais && <p className="sm:col-span-2 rounded-xl bg-[var(--warning-soft)] p-3 text-sm text-[var(--warning-ink)]">Este restaurante não tem locais de armazenamento. O cadastro é feito em Configurações.</p>}
+        {erroLocais && <p role="alert" className="sm:col-span-2 text-sm text-[var(--danger)]">{erroLocais}</p>}
         {error && <p role="alert" className="sm:col-span-2 text-sm text-[var(--danger)]">{error}</p>}
-        <div className="flex justify-end gap-3 sm:col-span-2"><Button variant="secondary" onClick={() => setDetail(null)}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</Button></div>
+        <div className="flex justify-end gap-3 sm:col-span-2"><Button variant="secondary" onClick={() => setDetail(null)}>Cancelar</Button><Button type="submit" disabled={saving || carregandoLocais || locais.length === 0}>{saving ? "Salvando…" : "Salvar"}</Button></div>
       </form></Modal>}
     </>
   );

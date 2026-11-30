@@ -54,7 +54,8 @@ export type PageProps = {
   // ---------- Ações de gravação (implementadas no App.tsx) ----------
   // Todas devolvem Promise: a página usa await e, se der erro, mostra a mensagem.
   // Depois de gravar, o App recarrega os dados, e as páginas recebem as listas novas.
-  saveFood: (data: { nome: string; categoria: string; medida: string; quantidade: string; validade: string; localizacao: string; restaurante?: number }) => Promise<void>;
+  // categoria e localizacao são ids (Categoria e LocalArmazenamento do restaurante).
+  saveFood: (data: { nome: string; categoria: number; medida: string; quantidade: string; validade: string; localizacao: number; restaurante?: number }) => Promise<void>;
   saveStock: (id: number, data: Partial<Omit<StockItem, "id">>) => Promise<void>;
   saveWaste: (data: { motivo: string; descricao: string; quantidade: string; data: string; estoque: number }) => Promise<void>;
   updateWaste: (original: WasteRecord, data: { motivo: string; descricao: string; quantidade: string; data: string; estoque: number }) => Promise<void>;

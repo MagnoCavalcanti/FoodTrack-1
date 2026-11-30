@@ -8,7 +8,8 @@ export type StockItem = {
   quantidade_atual: string; // saldo do lote, ex.: "12.500"
   entrada: string;          // data de entrada AAAA-MM-DD
   saida: string | null;
-  localizacao: string;      // ex.: "Câmara fria"
+  localizacao: number;      // id do LocalArmazenamento do restaurante
+  localizacao_nome: string; // nome do local, só leitura (ex.: "Câmara fria")
   validade: string | null;  // null = lote sem validade informada
 };
 
@@ -16,19 +17,21 @@ export type StockItem = {
  * Dados enviados para abrir um lote. A saída nasce vazia no servidor.
  * Omit<T, "a"> = T sem os campos listados (o id é gerado pelo banco).
  */
-export type NovoEstoque = Omit<StockItem, "id" | "saida">;
+export type NovoEstoque = Omit<StockItem, "id" | "saida" | "localizacao_nome">;
 
 /** Classificação calculada pelo servidor para um lote dentro do prazo de alerta. */
 export type SituacaoValidade = "vencido" | "hoje" | "proximo";
 
 /**
  * Lote próximo do vencimento, já com nome do alimento e dias restantes.
- * StockItem & {...} = todos os campos do lote + os campos extras abaixo.
+ * Estas rotas calculadas devolvem categoria e localização como TEXTO (o nome),
+ * não como id. Por isso o tipo tira os campos de local do lote e os redefine.
  */
-export type EstoqueProximo = StockItem & {
+export type EstoqueProximo = Omit<StockItem, "localizacao" | "localizacao_nome"> & {
   alimento_nome: string;
-  categoria: FoodItem["categoria"]; // "o mesmo tipo do campo categoria de FoodItem"
-  medida: FoodItem["medida"];
+  categoria: string;   // nome da categoria
+  localizacao: string; // nome do local
+  medida: FoodItem["medida"]; // "o mesmo tipo do campo medida de FoodItem"
   restaurante: number;
   situacao: SituacaoValidade;
   dias_restantes: number;
