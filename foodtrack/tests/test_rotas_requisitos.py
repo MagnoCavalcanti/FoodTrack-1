@@ -4,7 +4,15 @@ from django.urls import reverse
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from foodtrack.models import Alimento, Desperdicio, Estoque, Restaurante, Usuario
+from foodtrack.models import (
+    Alimento,
+    Categoria,
+    Desperdicio,
+    Estoque,
+    LocalArmazenamento,
+    Restaurante,
+    Usuario,
+)
 
 
 class RotasRequisitosTests(APITestCase):
@@ -12,6 +20,15 @@ class RotasRequisitosTests(APITestCase):
         self.hoje = date.today()
         self.casa = Restaurante.objects.create(nome='Casa Verde', cnpj='00.000.000/0001-00')
         self.outra = Restaurante.objects.create(nome='Outra Mesa', cnpj='11.111.111/0001-11')
+        self.categoria_laticinios = Categoria.objects.create(nome='Laticínios', restaurante=self.casa)
+        self.categoria_secos_outra = Categoria.objects.create(nome='Secos', restaurante=self.outra)
+        self.categoria_hortalica = Categoria.objects.create(nome='Hortaliça', restaurante=self.casa)
+        self.local_despensa_casa = LocalArmazenamento.objects.create(
+            nome='Despensa', restaurante=self.casa
+        )
+        self.local_despensa_outra = LocalArmazenamento.objects.create(
+            nome='Despensa', restaurante=self.outra
+        )
         self.gerente = Usuario.objects.create_user(
             username='gerente',
             email='gerente@casa.test',
@@ -38,13 +55,13 @@ class RotasRequisitosTests(APITestCase):
         )
         self.alimento = Alimento.objects.create(
             nome='Leite',
-            categoria='Laticínios',
+            categoria=self.categoria_laticinios,
             medida='L',
             restaurante=self.casa,
         )
         self.alimento_outro = Alimento.objects.create(
             nome='Café',
-            categoria='Secos',
+            categoria=self.categoria_secos_outra,
             medida='Kg',
             restaurante=self.outra,
         )
@@ -61,7 +78,11 @@ class RotasRequisitosTests(APITestCase):
             alimento=alimento,
             quantidade_atual=quantidade,
             entrada=self.hoje,
-            localizacao='Despensa',
+            localizacao=(
+                self.local_despensa_casa
+                if alimento.restaurante_id == self.casa.pk
+                else self.local_despensa_outra
+            ),
             validade=validade,
         )
 
@@ -97,7 +118,7 @@ class RotasRequisitosTests(APITestCase):
 
         bloqueio = self.client.post(reverse('api-alimento-list'), {
             'nome': 'Tomate',
-            'categoria': 'Hortaliça',
+            'categoria': self.categoria_hortalica.pk,
             'medida': 'Kg',
         }, format='json')
         self.assertEqual(bloqueio.status_code, 403)

@@ -14,7 +14,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from foodtrack.models import Alimento, Estoque, Restaurante, Usuario
+from foodtrack.models import Alimento, Categoria, Estoque, LocalArmazenamento, Restaurante, Usuario
 
 
 class UsabilidadeTests(APITestCase):
@@ -32,6 +32,15 @@ class UsabilidadeTests(APITestCase):
         self.restaurante_b = Restaurante.objects.create(
             nome='Bistrô do Sol', cnpj='98.765.432/0001-10'
         )
+        self.categoria_secos = Categoria.objects.create(nome='Secos', restaurante=self.restaurante_a)
+        self.categoria_oleos = Categoria.objects.create(nome='Óleos', restaurante=self.restaurante_b)
+        self.categoria_molhos = Categoria.objects.create(nome='Molhos', restaurante=self.restaurante_a)
+        self.local_prateleira = LocalArmazenamento.objects.create(
+            nome='Prateleira 2', restaurante=self.restaurante_a
+        )
+        self.local_despensa_b = LocalArmazenamento.objects.create(
+            nome='Despensa B', restaurante=self.restaurante_b
+        )
 
         self.gerente_a = Usuario.objects.create_user(
             username='gerente_a',
@@ -44,13 +53,13 @@ class UsabilidadeTests(APITestCase):
 
         self.alimento_a = Alimento.objects.create(
             nome='Farinha de Trigo',
-            categoria='Secos',
+            categoria=self.categoria_secos,
             medida='Kg',
             restaurante=self.restaurante_a,
         )
         self.alimento_b = Alimento.objects.create(
             nome='Azeite de Oliva',
-            categoria='Óleos',
+            categoria=self.categoria_oleos,
             medida='L',
             restaurante=self.restaurante_b,
         )
@@ -59,13 +68,13 @@ class UsabilidadeTests(APITestCase):
             alimento=self.alimento_a,
             quantidade_atual=25,
             entrada='2026-10-01',
-            localizacao='Prateleira 2',
+            localizacao=self.local_prateleira,
         )
         self.estoque_b = Estoque.objects.create(
             alimento=self.alimento_b,
             quantidade_atual=10,
             entrada='2026-10-05',
-            localizacao='Despensa B',
+            localizacao=self.local_despensa_b,
         )
 
     def autenticar(self, usuario):
@@ -84,7 +93,7 @@ class UsabilidadeTests(APITestCase):
         self.autenticar(self.gerente_a)
 
         payload_invalido = {
-            'categoria': 'Carnes',
+            'categoria': self.categoria_secos.pk,
             'medida': 'Kg',
             # 'nome' foi omitido propositalmente
         }
@@ -177,7 +186,7 @@ class UsabilidadeTests(APITestCase):
 
         payload = {
             'nome': 'Molho de Tomate',
-            'categoria': 'Molhos',
+            'categoria': self.categoria_molhos.pk,
             'medida': 'un',
         }
 

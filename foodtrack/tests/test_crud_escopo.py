@@ -3,13 +3,27 @@ from decimal import Decimal
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from foodtrack.models import Alimento, Desperdicio, Estoque, Restaurante, Usuario
+from foodtrack.models import (
+    Alimento,
+    Categoria,
+    Desperdicio,
+    Estoque,
+    LocalArmazenamento,
+    Restaurante,
+    Usuario,
+)
 
 
 class CrudEscopoTests(APITestCase):
     def setUp(self):
         self.casa = Restaurante.objects.create(nome='Casa Verde', cnpj='00.000.000/0001-00')
         self.outra = Restaurante.objects.create(nome='Outra Mesa', cnpj='11.111.111/0001-11')
+        self.categoria_graos_casa = Categoria.objects.create(nome='Grãos', restaurante=self.casa)
+        self.categoria_graos_outra = Categoria.objects.create(nome='Grãos', restaurante=self.outra)
+        self.categoria_hortalica = Categoria.objects.create(nome='Hortaliça', restaurante=self.casa)
+        self.categoria_laticinios = Categoria.objects.create(nome='Laticínios', restaurante=self.casa)
+        self.local_despensa = LocalArmazenamento.objects.create(nome='Despensa', restaurante=self.casa)
+        self.local_camara_fria = LocalArmazenamento.objects.create(nome='Câmara fria', restaurante=self.casa)
         self.ana = Usuario.objects.create_user(
             username='ana',
             email='ana@casa.test',
@@ -34,13 +48,13 @@ class CrudEscopoTests(APITestCase):
         )
         self.alimento_casa = Alimento.objects.create(
             nome='Arroz',
-            categoria='Grãos',
+            categoria=self.categoria_graos_casa,
             medida='Kg',
             restaurante=self.casa,
         )
         self.alimento_outra = Alimento.objects.create(
             nome='Feijão',
-            categoria='Grãos',
+            categoria=self.categoria_graos_outra,
             medida='Kg',
             restaurante=self.outra,
         )
@@ -73,7 +87,7 @@ class CrudEscopoTests(APITestCase):
         self.autenticar(self.ana)
         resposta = self.client.post(reverse('api-alimento-list'), {
             'nome': 'Tomate',
-            'categoria': 'Hortaliça',
+            'categoria': self.categoria_hortalica.pk,
             'medida': 'Kg',
             'restaurante': self.outra.pk,
         }, format='json')
@@ -86,7 +100,7 @@ class CrudEscopoTests(APITestCase):
         self.autenticar(self.ana)
         resposta = self.client.post(reverse('api-alimento-list'), {
             'nome': 'Leite',
-            'categoria': 'Laticínios',
+            'categoria': self.categoria_laticinios.pk,
             'medida': 'litros',
         }, format='json')
         self.assertEqual(resposta.status_code, 400)
@@ -98,7 +112,7 @@ class CrudEscopoTests(APITestCase):
             'alimento': self.alimento_casa.pk,
             'quantidade_atual': 10,
             'entrada': '2026-10-01',
-            'localizacao': 'Câmara fria',
+            'localizacao': self.local_camara_fria.pk,
             'validade': '2026-10-30',
         }, format='json')
         self.assertEqual(resposta.status_code, 201)
@@ -114,7 +128,7 @@ class CrudEscopoTests(APITestCase):
             'alimento': self.alimento_outra.pk,
             'quantidade_atual': 10,
             'entrada': '2026-09-29',
-            'localizacao': 'Câmara fria',
+            'localizacao': self.local_camara_fria.pk,
         }, format='json')
         self.assertEqual(resposta.status_code, 400)
         self.assertFalse(Estoque.objects.exists())
@@ -124,7 +138,7 @@ class CrudEscopoTests(APITestCase):
             alimento=self.alimento_casa,
             quantidade_atual=8,
             entrada='2026-09-01',
-            localizacao='Despensa',
+            localizacao=self.local_despensa,
         )
         self.autenticar(self.ana)
         resposta = self.client.post(reverse('api-desperdicio-list'), {
@@ -148,7 +162,7 @@ class CrudEscopoTests(APITestCase):
             alimento=self.alimento_casa,
             quantidade_atual='1.500',
             entrada='2026-09-01',
-            localizacao='Despensa',
+            localizacao=self.local_despensa,
         )
         self.autenticar(self.ana)
         resposta = self.client.post(reverse('api-desperdicio-list'), {
