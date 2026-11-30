@@ -4,7 +4,7 @@ from django.urls import reverse
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from foodtrack.models import Alimento, Desperdicio, Estoque, Restaurante, Usuario
+from foodtrack.models import Alimento, Categoria, Desperdicio, Estoque, LocalArmazenamento, Restaurante, Usuario
 
 
 class RotasRequisitosTests(APITestCase):
@@ -36,15 +36,19 @@ class RotasRequisitosTests(APITestCase):
             perfil='gerente',
             restaurante=self.outra,
         )
+        laticinios = Categoria.objects.create(nome='Laticínios', restaurante=self.casa)
+        secos = Categoria.objects.create(nome='Secos', restaurante=self.outra)
+        self.despensa = LocalArmazenamento.objects.create(nome='Despensa', restaurante=self.casa)
+        LocalArmazenamento.objects.create(nome='Despensa', restaurante=self.outra)
         self.alimento = Alimento.objects.create(
             nome='Leite',
-            categoria='Laticínios',
+            categoria=laticinios,
             medida='L',
             restaurante=self.casa,
         )
         self.alimento_outro = Alimento.objects.create(
             nome='Café',
-            categoria='Secos',
+            categoria=secos,
             medida='Kg',
             restaurante=self.outra,
         )
@@ -61,7 +65,7 @@ class RotasRequisitosTests(APITestCase):
             alimento=alimento,
             quantidade_atual=quantidade,
             entrada=self.hoje,
-            localizacao='Despensa',
+            localizacao=self.despensa if alimento.restaurante_id == self.casa.pk else LocalArmazenamento.objects.get(restaurante=self.outra),
             validade=validade,
         )
 

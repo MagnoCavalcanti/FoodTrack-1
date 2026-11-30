@@ -7,7 +7,7 @@ export type User = {
   nome: string;              // nome exibido na tela
   email: string;
   perfil: string;            // "proprietario" | "gerente" | "funcionario"
-  restaurante: number | null; // null para o superusuário, que vê todos
+  restaurante: number | null; // null para o superusuário, que escolhe a empresa no seletor
   is_superuser: boolean;     // administrador do site
 };
 

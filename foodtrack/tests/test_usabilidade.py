@@ -14,7 +14,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from foodtrack.models import Alimento, Estoque, Restaurante, Usuario
+from foodtrack.models import Alimento, Categoria, Estoque, LocalArmazenamento, Restaurante, Usuario
 
 
 class UsabilidadeTests(APITestCase):
@@ -42,15 +42,20 @@ class UsabilidadeTests(APITestCase):
             restaurante=self.restaurante_a,
         )
 
+        self.categoria_a = Categoria.objects.create(nome='Secos', restaurante=self.restaurante_a)
+        self.molhos = Categoria.objects.create(nome='Molhos', restaurante=self.restaurante_a)
+        categoria_b = Categoria.objects.create(nome='Óleos', restaurante=self.restaurante_b)
+        local_a = LocalArmazenamento.objects.create(nome='Prateleira 2', restaurante=self.restaurante_a)
+        local_b = LocalArmazenamento.objects.create(nome='Despensa B', restaurante=self.restaurante_b)
         self.alimento_a = Alimento.objects.create(
             nome='Farinha de Trigo',
-            categoria='Secos',
+            categoria=self.categoria_a,
             medida='Kg',
             restaurante=self.restaurante_a,
         )
         self.alimento_b = Alimento.objects.create(
             nome='Azeite de Oliva',
-            categoria='Óleos',
+            categoria=categoria_b,
             medida='L',
             restaurante=self.restaurante_b,
         )
@@ -59,13 +64,13 @@ class UsabilidadeTests(APITestCase):
             alimento=self.alimento_a,
             quantidade_atual=25,
             entrada='2026-10-01',
-            localizacao='Prateleira 2',
+            localizacao=local_a,
         )
         self.estoque_b = Estoque.objects.create(
             alimento=self.alimento_b,
             quantidade_atual=10,
             entrada='2026-10-05',
-            localizacao='Despensa B',
+            localizacao=local_b,
         )
 
     def autenticar(self, usuario):
@@ -177,7 +182,7 @@ class UsabilidadeTests(APITestCase):
 
         payload = {
             'nome': 'Molho de Tomate',
-            'categoria': 'Molhos',
+            'categoria': self.molhos.pk,
             'medida': 'un',
         }
 

@@ -7,7 +7,8 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { createFood } from "../src/api/alimentos.ts";
+import { createFood, listFoods } from "../src/api/alimentos.ts";
+import { listAllRestaurants } from "../src/api/restaurantes.ts";
 import { login } from "../src/api/autenticacao.ts";
 import { ApiError } from "../src/api/cliente.ts";
 import { listWaste } from "../src/api/desperdicios.ts";
@@ -86,6 +87,21 @@ test("login envia as credenciais e retorna o token da API", async () => {
   };
 
   assert.deepEqual(await login("ana", "senha-teste"), { token: "token-teste" });
+});
+
+test("listFoods e listAllRestaurants separam o restaurante ativo da lista do seletor", async () => {
+  const chamadas: string[] = [];
+  globalThis.fetch = async (input) => {
+    chamadas.push(String(input));
+    return Response.json([]);
+  };
+
+  await listFoods("token-teste", 4);
+  await listAllRestaurants("token-teste");
+  assert.deepEqual(chamadas, [
+    "/api/alimentos/?restaurante=4",
+    "/api/restaurantes/todos/",
+  ]);
 });
 
 test("createFood envia token de autenticação e os dados do alimento", async () => {

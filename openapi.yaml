@@ -3,17 +3,25 @@ info:
   title: FoodTrack
   version: 1.0.0
   description: 'Envie Authorization: Token <chave>. A chave sai de POST /api/token/.
-    Usuário comum só acessa o próprio restaurante. Superusuário administra todas as
-    empresas.'
+    Usuário comum só acessa o próprio restaurante. Superusuário informa ?restaurante=<id>
+    para operar uma empresa. GET /api/restaurantes/todos/ lista todas as empresas
+    para o seletor.'
 paths:
   /api/alertas/validade/:
     get:
       operationId: alertas_validade_list
+      description: Expõe alertas calculados para os estoques do usuário.
       parameters:
       - in: query
         name: dias
         schema:
           type: integer
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - alertas
       security:
@@ -30,6 +38,14 @@ paths:
   /api/alimentos/:
     get:
       operationId: alimentos_list
+      description: CRUD de alimentos do restaurante visível ao usuário.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - alimentos
       security:
@@ -45,6 +61,14 @@ paths:
           description: ''
     post:
       operationId: alimentos_create
+      description: CRUD de alimentos do restaurante visível ao usuário.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - alimentos
       requestBody:
@@ -65,6 +89,7 @@ paths:
   /api/alimentos/{id}/:
     get:
       operationId: alimentos_retrieve
+      description: CRUD de alimentos do restaurante visível ao usuário.
       parameters:
       - in: path
         name: id
@@ -72,6 +97,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este alimento.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - alimentos
       security:
@@ -85,6 +116,7 @@ paths:
           description: ''
     put:
       operationId: alimentos_update
+      description: CRUD de alimentos do restaurante visível ao usuário.
       parameters:
       - in: path
         name: id
@@ -92,6 +124,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este alimento.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - alimentos
       requestBody:
@@ -111,6 +149,7 @@ paths:
           description: ''
     patch:
       operationId: alimentos_partial_update
+      description: CRUD de alimentos do restaurante visível ao usuário.
       parameters:
       - in: path
         name: id
@@ -118,6 +157,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este alimento.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - alimentos
       requestBody:
@@ -136,6 +181,7 @@ paths:
           description: ''
     delete:
       operationId: alimentos_destroy
+      description: CRUD de alimentos do restaurante visível ao usuário.
       parameters:
       - in: path
         name: id
@@ -143,8 +189,181 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este alimento.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - alimentos
+      security:
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/categorias/:
+    get:
+      operationId: categorias_list
+      description: Categorias personalizadas do restaurante visível ao usuário.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - categorias
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Categoria'
+          description: ''
+    post:
+      operationId: categorias_create
+      description: Categorias personalizadas do restaurante visível ao usuário.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - categorias
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoriaRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Categoria'
+          description: ''
+  /api/categorias/{id}/:
+    get:
+      operationId: categorias_retrieve
+      description: Categorias personalizadas do restaurante visível ao usuário.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este categoria.
+        required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - categorias
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Categoria'
+          description: ''
+    put:
+      operationId: categorias_update
+      description: Categorias personalizadas do restaurante visível ao usuário.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este categoria.
+        required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - categorias
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoriaRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Categoria'
+          description: ''
+    patch:
+      operationId: categorias_partial_update
+      description: Categorias personalizadas do restaurante visível ao usuário.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este categoria.
+        required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - categorias
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCategoriaRequest'
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Categoria'
+          description: ''
+    delete:
+      operationId: categorias_destroy
+      description: Categorias personalizadas do restaurante visível ao usuário.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este categoria.
+        required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - categorias
       security:
       - tokenAuth: []
       responses:
@@ -153,6 +372,14 @@ paths:
   /api/desperdicios/:
     get:
       operationId: desperdicios_list
+      description: CRUD do histórico de desperdícios com filtros por query string.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - desperdicios
       security:
@@ -168,6 +395,14 @@ paths:
           description: ''
     post:
       operationId: desperdicios_create
+      description: CRUD do histórico de desperdícios com filtros por query string.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - desperdicios
       requestBody:
@@ -188,6 +423,7 @@ paths:
   /api/desperdicios/{id}/:
     get:
       operationId: desperdicios_retrieve
+      description: CRUD do histórico de desperdícios com filtros por query string.
       parameters:
       - in: path
         name: id
@@ -195,6 +431,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este desperdicio.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - desperdicios
       security:
@@ -208,6 +450,7 @@ paths:
           description: ''
     put:
       operationId: desperdicios_update
+      description: CRUD do histórico de desperdícios com filtros por query string.
       parameters:
       - in: path
         name: id
@@ -215,6 +458,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este desperdicio.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - desperdicios
       requestBody:
@@ -234,6 +483,7 @@ paths:
           description: ''
     patch:
       operationId: desperdicios_partial_update
+      description: CRUD do histórico de desperdícios com filtros por query string.
       parameters:
       - in: path
         name: id
@@ -241,6 +491,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este desperdicio.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - desperdicios
       requestBody:
@@ -259,6 +515,7 @@ paths:
           description: ''
     delete:
       operationId: desperdicios_destroy
+      description: CRUD do histórico de desperdícios com filtros por query string.
       parameters:
       - in: path
         name: id
@@ -266,6 +523,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este desperdicio.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - desperdicios
       security:
@@ -276,6 +539,7 @@ paths:
   /api/desperdicios/motivos/:
     get:
       operationId: desperdicios_motivos_list
+      description: CRUD do histórico de desperdícios com filtros por query string.
       tags:
       - desperdicios
       security:
@@ -292,6 +556,14 @@ paths:
   /api/estoques/:
     get:
       operationId: estoques_list
+      description: CRUD de estoques e ações de validade e ordem de utilização.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - estoques
       security:
@@ -307,6 +579,14 @@ paths:
           description: ''
     post:
       operationId: estoques_create
+      description: CRUD de estoques e ações de validade e ordem de utilização.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - estoques
       requestBody:
@@ -327,6 +607,7 @@ paths:
   /api/estoques/{id}/:
     get:
       operationId: estoques_retrieve
+      description: CRUD de estoques e ações de validade e ordem de utilização.
       parameters:
       - in: path
         name: id
@@ -334,6 +615,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este estoque.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - estoques
       security:
@@ -347,6 +634,7 @@ paths:
           description: ''
     put:
       operationId: estoques_update
+      description: CRUD de estoques e ações de validade e ordem de utilização.
       parameters:
       - in: path
         name: id
@@ -354,6 +642,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este estoque.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - estoques
       requestBody:
@@ -373,6 +667,7 @@ paths:
           description: ''
     patch:
       operationId: estoques_partial_update
+      description: CRUD de estoques e ações de validade e ordem de utilização.
       parameters:
       - in: path
         name: id
@@ -380,6 +675,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este estoque.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - estoques
       requestBody:
@@ -398,6 +699,7 @@ paths:
           description: ''
     delete:
       operationId: estoques_destroy
+      description: CRUD de estoques e ações de validade e ordem de utilização.
       parameters:
       - in: path
         name: id
@@ -405,6 +707,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este estoque.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - estoques
       security:
@@ -415,6 +723,14 @@ paths:
   /api/estoques/ordem-utilizacao/:
     get:
       operationId: estoques_ordem_utilizacao_retrieve
+      description: CRUD de estoques e ações de validade e ordem de utilização.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - estoques
       security:
@@ -429,12 +745,19 @@ paths:
   /api/estoques/proximos-vencimento/:
     get:
       operationId: estoques_proximos_vencimento_retrieve
+      description: CRUD de estoques e ações de validade e ordem de utilização.
       parameters:
       - in: query
         name: dias
         schema:
           type: integer
         description: Substitui os dias de alerta do restaurante.
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - estoques
       security:
@@ -446,6 +769,179 @@ paths:
               schema:
                 $ref: '#/components/schemas/Estoque'
           description: ''
+  /api/locais-armazenamento/:
+    get:
+      operationId: locais_armazenamento_list
+      description: Locais de armazenamento personalizados do restaurante visível ao
+        usuário.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - locais-armazenamento
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LocalArmazenamento'
+          description: ''
+    post:
+      operationId: locais_armazenamento_create
+      description: Locais de armazenamento personalizados do restaurante visível ao
+        usuário.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - locais-armazenamento
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalArmazenamentoRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalArmazenamento'
+          description: ''
+  /api/locais-armazenamento/{id}/:
+    get:
+      operationId: locais_armazenamento_retrieve
+      description: Locais de armazenamento personalizados do restaurante visível ao
+        usuário.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este local armazenamento.
+        required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - locais-armazenamento
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalArmazenamento'
+          description: ''
+    put:
+      operationId: locais_armazenamento_update
+      description: Locais de armazenamento personalizados do restaurante visível ao
+        usuário.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este local armazenamento.
+        required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - locais-armazenamento
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalArmazenamentoRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalArmazenamento'
+          description: ''
+    patch:
+      operationId: locais_armazenamento_partial_update
+      description: Locais de armazenamento personalizados do restaurante visível ao
+        usuário.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este local armazenamento.
+        required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - locais-armazenamento
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedLocalArmazenamentoRequest'
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalArmazenamento'
+          description: ''
+    delete:
+      operationId: locais_armazenamento_destroy
+      description: Locais de armazenamento personalizados do restaurante visível ao
+        usuário.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este local armazenamento.
+        required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
+      tags:
+      - locais-armazenamento
+      security:
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/logout/:
     post:
       operationId: logout_create
@@ -460,6 +956,7 @@ paths:
   /api/relatorios/desperdicios/:
     get:
       operationId: relatorios_desperdicios_retrieve
+      description: Valida os filtros do relatório e delega o cálculo às consultas.
       parameters:
       - in: query
         name: agrupar
@@ -478,6 +975,12 @@ paths:
         name: data_inicio
         schema:
           type: string
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - relatorios
       security:
@@ -492,6 +995,14 @@ paths:
   /api/restaurantes/:
     get:
       operationId: restaurantes_list
+      description: CRUD de restaurantes, com escrita reservada ao superusuário.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - restaurantes
       security:
@@ -507,6 +1018,7 @@ paths:
           description: ''
     post:
       operationId: restaurantes_create
+      description: CRUD de restaurantes, com escrita reservada ao superusuário.
       tags:
       - restaurantes
       requestBody:
@@ -527,6 +1039,7 @@ paths:
   /api/restaurantes/{id}/:
     get:
       operationId: restaurantes_retrieve
+      description: CRUD de restaurantes, com escrita reservada ao superusuário.
       parameters:
       - in: path
         name: id
@@ -534,6 +1047,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este restaurante.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - restaurantes
       security:
@@ -547,6 +1066,7 @@ paths:
           description: ''
     put:
       operationId: restaurantes_update
+      description: CRUD de restaurantes, com escrita reservada ao superusuário.
       parameters:
       - in: path
         name: id
@@ -554,6 +1074,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este restaurante.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - restaurantes
       requestBody:
@@ -573,6 +1099,7 @@ paths:
           description: ''
     patch:
       operationId: restaurantes_partial_update
+      description: CRUD de restaurantes, com escrita reservada ao superusuário.
       parameters:
       - in: path
         name: id
@@ -580,6 +1107,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este restaurante.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - restaurantes
       requestBody:
@@ -598,6 +1131,7 @@ paths:
           description: ''
     delete:
       operationId: restaurantes_destroy
+      description: CRUD de restaurantes, com escrita reservada ao superusuário.
       parameters:
       - in: path
         name: id
@@ -605,6 +1139,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este restaurante.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - restaurantes
       security:
@@ -615,6 +1155,14 @@ paths:
   /api/restaurantes/me/configuracao/:
     get:
       operationId: restaurantes_me_configuracao_retrieve
+      description: Consulta ou atualiza a configuração do restaurante selecionado.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - restaurantes
       security:
@@ -628,6 +1176,14 @@ paths:
           description: ''
     patch:
       operationId: restaurantes_me_configuracao_partial_update
+      description: Consulta ou atualiza a configuração do restaurante selecionado.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - restaurantes
       requestBody:
@@ -643,6 +1199,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConfiguracaoRestaurante'
+          description: ''
+  /api/restaurantes/todos/:
+    get:
+      operationId: restaurantes_todos_list
+      description: Lista todas as empresas para o seletor do superusuário.
+      tags:
+      - restaurantes
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Restaurante'
           description: ''
   /api/saude/:
     get:
@@ -684,6 +1257,15 @@ paths:
   /api/usuarios/:
     get:
       operationId: usuarios_list
+      description: CRUD de usuários, limitado ao restaurante, com rota para a conta
+        atual.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - usuarios
       security:
@@ -699,6 +1281,15 @@ paths:
           description: ''
     post:
       operationId: usuarios_create
+      description: CRUD de usuários, limitado ao restaurante, com rota para a conta
+        atual.
+      parameters:
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - usuarios
       requestBody:
@@ -719,6 +1310,8 @@ paths:
   /api/usuarios/{id}/:
     get:
       operationId: usuarios_retrieve
+      description: CRUD de usuários, limitado ao restaurante, com rota para a conta
+        atual.
       parameters:
       - in: path
         name: id
@@ -726,6 +1319,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este user.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - usuarios
       security:
@@ -739,6 +1338,8 @@ paths:
           description: ''
     put:
       operationId: usuarios_update
+      description: CRUD de usuários, limitado ao restaurante, com rota para a conta
+        atual.
       parameters:
       - in: path
         name: id
@@ -746,6 +1347,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este user.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - usuarios
       requestBody:
@@ -765,6 +1372,8 @@ paths:
           description: ''
     patch:
       operationId: usuarios_partial_update
+      description: CRUD de usuários, limitado ao restaurante, com rota para a conta
+        atual.
       parameters:
       - in: path
         name: id
@@ -772,6 +1381,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este user.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - usuarios
       requestBody:
@@ -790,6 +1405,8 @@ paths:
           description: ''
     delete:
       operationId: usuarios_destroy
+      description: CRUD de usuários, limitado ao restaurante, com rota para a conta
+        atual.
       parameters:
       - in: path
         name: id
@@ -797,6 +1414,12 @@ paths:
           type: integer
         description: Um valor inteiro único que identifica este user.
         required: true
+      - in: query
+        name: restaurante
+        schema:
+          type: integer
+        description: Id do restaurante. Obrigatório para o superusuário. Usuário comum
+          ignora este valor e permanece no próprio restaurante.
       tags:
       - usuarios
       security:
@@ -807,6 +1430,8 @@ paths:
   /api/usuarios/me/:
     get:
       operationId: usuarios_me_retrieve
+      description: CRUD de usuários, limitado ao restaurante, com rota para a conta
+        atual.
       tags:
       - usuarios
       security:
@@ -822,6 +1447,7 @@ components:
   schemas:
     AlertaValidade:
       type: object
+      description: Campos que compõem cada alerta de validade.
       properties:
         situacao:
           type: string
@@ -853,6 +1479,7 @@ components:
       - validade
     Alimento:
       type: object
+      description: Associa alimentos ao restaurante da conta comum autenticada.
       properties:
         id:
           type: integer
@@ -861,29 +1488,31 @@ components:
           type: string
           maxLength: 150
         categoria:
+          type: integer
+        categoria_nome:
           type: string
-          maxLength: 60
+          readOnly: true
         medida:
           $ref: '#/components/schemas/MedidaEnum'
         restaurante:
           type: integer
       required:
       - categoria
+      - categoria_nome
       - id
       - medida
       - nome
       - restaurante
     AlimentoRequest:
       type: object
+      description: Associa alimentos ao restaurante da conta comum autenticada.
       properties:
         nome:
           type: string
           minLength: 1
           maxLength: 150
         categoria:
-          type: string
-          minLength: 1
-          maxLength: 60
+          type: integer
         medida:
           $ref: '#/components/schemas/MedidaEnum'
         restaurante:
@@ -909,8 +1538,38 @@ components:
       required:
       - password
       - username
+    Categoria:
+      type: object
+      description: Categoria de alimento exclusiva do restaurante.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nome:
+          type: string
+          maxLength: 60
+        restaurante:
+          type: integer
+      required:
+      - id
+      - nome
+      - restaurante
+    CategoriaRequest:
+      type: object
+      description: Categoria de alimento exclusiva do restaurante.
+      properties:
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 60
+        restaurante:
+          type: integer
+      required:
+      - nome
+      - restaurante
     ConfiguracaoRestaurante:
       type: object
+      description: Expõe somente a configuração de antecedência do alerta.
       properties:
         id:
           type: integer
@@ -927,6 +1586,7 @@ components:
       - nome
     Desperdicio:
       type: object
+      description: Valida o estoque e define automaticamente o autor do registro.
       properties:
         id:
           type: integer
@@ -956,6 +1616,7 @@ components:
       - usuario
     DesperdicioRequest:
       type: object
+      description: Valida o estoque e define automaticamente o autor do registro.
       properties:
         motivo:
           $ref: '#/components/schemas/MotivoEnum'
@@ -977,6 +1638,7 @@ components:
       - quantidade
     Estoque:
       type: object
+      description: Valida que o alimento e o local pertencem ao mesmo restaurante.
       properties:
         id:
           type: integer
@@ -995,8 +1657,10 @@ components:
           format: date
           nullable: true
         localizacao:
+          type: integer
+        localizacao_nome:
           type: string
-          maxLength: 150
+          readOnly: true
         validade:
           type: string
           format: date
@@ -1006,9 +1670,11 @@ components:
       - entrada
       - id
       - localizacao
+      - localizacao_nome
       - quantidade_atual
     EstoqueRequest:
       type: object
+      description: Valida que o alimento e o local pertencem ao mesmo restaurante.
       properties:
         alimento:
           type: integer
@@ -1024,9 +1690,7 @@ components:
           format: date
           nullable: true
         localizacao:
-          type: string
-          minLength: 1
-          maxLength: 150
+          type: integer
         validade:
           type: string
           format: date
@@ -1038,6 +1702,7 @@ components:
       - quantidade_atual
     GrupoRelatorio:
       type: object
+      description: Formato de um grupo agregado do relatório de desperdícios.
       properties:
         chave:
           type: string
@@ -1055,6 +1720,35 @@ components:
       - quantidade
       - registros
       - rotulo
+    LocalArmazenamento:
+      type: object
+      description: Local de armazenamento exclusivo do restaurante.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nome:
+          type: string
+          maxLength: 150
+        restaurante:
+          type: integer
+      required:
+      - id
+      - nome
+      - restaurante
+    LocalArmazenamentoRequest:
+      type: object
+      description: Local de armazenamento exclusivo do restaurante.
+      properties:
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 150
+        restaurante:
+          type: integer
+      required:
+      - nome
+      - restaurante
     MedidaEnum:
       enum:
       - Kg
@@ -1091,6 +1785,7 @@ components:
         * `outro` - Outro
     MotivoOpcao:
       type: object
+      description: Representa uma opção de motivo para o cliente.
       properties:
         valor:
           type: string
@@ -1101,21 +1796,31 @@ components:
       - valor
     PatchedAlimentoRequest:
       type: object
+      description: Associa alimentos ao restaurante da conta comum autenticada.
       properties:
         nome:
           type: string
           minLength: 1
           maxLength: 150
         categoria:
-          type: string
-          minLength: 1
-          maxLength: 60
+          type: integer
         medida:
           $ref: '#/components/schemas/MedidaEnum'
         restaurante:
           type: integer
+    PatchedCategoriaRequest:
+      type: object
+      description: Categoria de alimento exclusiva do restaurante.
+      properties:
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 60
+        restaurante:
+          type: integer
     PatchedConfiguracaoRestauranteRequest:
       type: object
+      description: Expõe somente a configuração de antecedência do alerta.
       properties:
         dias_alerta_validade:
           type: integer
@@ -1123,6 +1828,7 @@ components:
           minimum: 0
     PatchedDesperdicioRequest:
       type: object
+      description: Valida o estoque e define automaticamente o autor do registro.
       properties:
         motivo:
           $ref: '#/components/schemas/MotivoEnum'
@@ -1140,6 +1846,7 @@ components:
           type: integer
     PatchedEstoqueRequest:
       type: object
+      description: Valida que o alimento e o local pertencem ao mesmo restaurante.
       properties:
         alimento:
           type: integer
@@ -1155,15 +1862,24 @@ components:
           format: date
           nullable: true
         localizacao:
-          type: string
-          minLength: 1
-          maxLength: 150
+          type: integer
         validade:
           type: string
           format: date
           nullable: true
+    PatchedLocalArmazenamentoRequest:
+      type: object
+      description: Local de armazenamento exclusivo do restaurante.
+      properties:
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 150
+        restaurante:
+          type: integer
     PatchedRestauranteRequest:
       type: object
+      description: Valida e serializa os campos públicos de restaurante.
       properties:
         nome:
           type: string
@@ -1179,6 +1895,7 @@ components:
           minimum: 0
     PatchedUsuarioRequest:
       type: object
+      description: Aplica as regras de criação, atualização e escopo das contas.
       properties:
         username:
           type: string
@@ -1213,16 +1930,19 @@ components:
           minLength: 1
     PerfilEnum:
       enum:
+      - superuser
       - proprietario
       - gerente
       - funcionario
       type: string
       description: |-
+        * `superuser` - Administrador do site
         * `proprietario` - Proprietário
         * `gerente` - Gerente
         * `funcionario` - Funcionário
     RelatorioDesperdicio:
       type: object
+      description: Formato da resposta completa do relatório.
       properties:
         data_inicio:
           type: string
@@ -1251,6 +1971,7 @@ components:
       - total_registros
     Restaurante:
       type: object
+      description: Valida e serializa os campos públicos de restaurante.
       properties:
         id:
           type: integer
@@ -1271,6 +1992,7 @@ components:
       - nome
     RestauranteRequest:
       type: object
+      description: Valida e serializa os campos públicos de restaurante.
       properties:
         nome:
           type: string
@@ -1289,6 +2011,7 @@ components:
       - nome
     Saude:
       type: object
+      description: Formato mínimo da resposta pública de saúde.
       properties:
         status:
           type: string
@@ -1296,6 +2019,7 @@ components:
       - status
     TokenResposta:
       type: object
+      description: Descreve o formato JSON devolvido ao autenticar.
       properties:
         token:
           type: string
@@ -1303,6 +2027,7 @@ components:
       - token
     Usuario:
       type: object
+      description: Aplica as regras de criação, atualização e escopo das contas.
       properties:
         id:
           type: integer
@@ -1339,6 +2064,7 @@ components:
       - username
     UsuarioRequest:
       type: object
+      description: Aplica as regras de criação, atualização e escopo das contas.
       properties:
         username:
           type: string

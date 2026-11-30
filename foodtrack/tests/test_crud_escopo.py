@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from foodtrack.models import Alimento, Desperdicio, Estoque, Restaurante, Usuario
+from foodtrack.models import Alimento, Categoria, Desperdicio, Estoque, LocalArmazenamento, Restaurante, Usuario
 
 
 class CrudEscopoTests(APITestCase):
@@ -32,15 +32,21 @@ class CrudEscopoTests(APITestCase):
             password='senha-forte-123',
             nome='Root',
         )
+        self.graos_casa = Categoria.objects.create(nome='Grãos', restaurante=self.casa)
+        self.graos_outra = Categoria.objects.create(nome='Grãos', restaurante=self.outra)
+        self.hortalica = Categoria.objects.create(nome='Hortaliça', restaurante=self.casa)
+        self.laticinios = Categoria.objects.create(nome='Laticínios', restaurante=self.casa)
+        self.despensa = LocalArmazenamento.objects.create(nome='Despensa', restaurante=self.casa)
+        self.camara = LocalArmazenamento.objects.create(nome='Câmara fria', restaurante=self.casa)
         self.alimento_casa = Alimento.objects.create(
             nome='Arroz',
-            categoria='Grãos',
+            categoria=self.graos_casa,
             medida='Kg',
             restaurante=self.casa,
         )
         self.alimento_outra = Alimento.objects.create(
             nome='Feijão',
-            categoria='Grãos',
+            categoria=self.graos_outra,
             medida='Kg',
             restaurante=self.outra,
         )
@@ -73,7 +79,7 @@ class CrudEscopoTests(APITestCase):
         self.autenticar(self.ana)
         resposta = self.client.post(reverse('api-alimento-list'), {
             'nome': 'Tomate',
-            'categoria': 'Hortaliça',
+            'categoria': self.hortalica.pk,
             'medida': 'Kg',
             'restaurante': self.outra.pk,
         }, format='json')
@@ -86,7 +92,7 @@ class CrudEscopoTests(APITestCase):
         self.autenticar(self.ana)
         resposta = self.client.post(reverse('api-alimento-list'), {
             'nome': 'Leite',
-            'categoria': 'Laticínios',
+            'categoria': self.laticinios.pk,
             'medida': 'litros',
         }, format='json')
         self.assertEqual(resposta.status_code, 400)
@@ -98,7 +104,7 @@ class CrudEscopoTests(APITestCase):
             'alimento': self.alimento_casa.pk,
             'quantidade_atual': 10,
             'entrada': '2026-10-01',
-            'localizacao': 'Câmara fria',
+            'localizacao': self.camara.pk,
             'validade': '2026-10-30',
         }, format='json')
         self.assertEqual(resposta.status_code, 201)
@@ -114,7 +120,7 @@ class CrudEscopoTests(APITestCase):
             'alimento': self.alimento_outra.pk,
             'quantidade_atual': 10,
             'entrada': '2026-09-29',
-            'localizacao': 'Câmara fria',
+            'localizacao': self.camara.pk,
         }, format='json')
         self.assertEqual(resposta.status_code, 400)
         self.assertFalse(Estoque.objects.exists())
@@ -124,7 +130,7 @@ class CrudEscopoTests(APITestCase):
             alimento=self.alimento_casa,
             quantidade_atual=8,
             entrada='2026-09-01',
-            localizacao='Despensa',
+            localizacao=self.despensa,
         )
         self.autenticar(self.ana)
         resposta = self.client.post(reverse('api-desperdicio-list'), {
@@ -148,7 +154,7 @@ class CrudEscopoTests(APITestCase):
             alimento=self.alimento_casa,
             quantidade_atual='1.500',
             entrada='2026-09-01',
-            localizacao='Despensa',
+            localizacao=self.despensa,
         )
         self.autenticar(self.ana)
         resposta = self.client.post(reverse('api-desperdicio-list'), {
@@ -219,6 +225,7 @@ class CrudEscopoTests(APITestCase):
         corpo = resposta.content.decode()
         self.assertIn('/api/token/', corpo)
         self.assertIn('/api/alimentos/', corpo)
+        self.assertIn('/api/restaurantes/todos/', corpo)
         self.assertIn('/api/desperdicios/{id}/', corpo)
         self.assertNotIn('/api/swagger/', corpo)
         self.assertNotIn('/api/docs/', corpo)
@@ -284,4 +291,59 @@ class CrudEscopoTests(APITestCase):
         lista = self.client.get(reverse('api-alimento-list'))
         self.assertEqual(lista.status_code, 200)
         self.assertEqual(lista.data[0]['nome'], 'Arroz')
+
+    def test_superusuario_so_ve_o_restaurante_informado(self):
+        self.autenticar(self.root)
+        sem_id = self.client.get(reverse('api-alimento-list'))
+        self.assertEqual(sem_id.status_code, 400)
+        self.assertIn('restaurante', sem_id.data)
+
+        casa = self.client.get(reverse('api-alimento-list'), {'restaurante': self.casa.pk})
+        self.assertEqual(casa.status_code, 200)
+        self.assertEqual([item['nome'] for item in casa.data], ['Arroz'])
+
+        outra = self.client.get(reverse('api-alimento-list'), {'restaurante': self.outra.pk})
+        self.assertEqual([item['nome'] for item in outra.data], ['Feijão'])
+
+        inexistente = self.client.get(reverse('api-alimento-list'), {'restaurante': 999999})
+        self.assertEqual(inexistente.status_code, 400)
+
+    def test_superusuario_lista_todos_os_restaurantes_para_o_seletor(self):
+        self.autenticar(self.root)
+        resposta = self.client.get(reverse('api-restaurante-todos'))
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(
+            [item['nome'] for item in resposta.data],
+            ['Casa Verde', 'Outra Mesa'],
+        )
+
+    def test_usuario_comum_nao_lista_todos_os_restaurantes(self):
+        self.autenticar(self.ana)
+        resposta = self.client.get(reverse('api-restaurante-todos'))
+        self.assertEqual(resposta.status_code, 403)
+
+    def test_usuario_comum_ignora_restaurante_pedido_na_consulta(self):
+        self.autenticar(self.ana)
+        resposta = self.client.get(reverse('api-alimento-list'), {'restaurante': self.outra.pk})
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual([item['nome'] for item in resposta.data], ['Arroz'])
+
+    def test_superusuario_grava_usuario_no_restaurante_informado(self):
+        self.autenticar(self.root)
+        resposta = self.client.post(
+            reverse('api-usuario-list') + f'?restaurante={self.outra.pk}',
+            {
+                'username': 'davi',
+                'nome': 'Davi',
+                'email': 'davi@outra.test',
+                'perfil': 'funcionario',
+                'password': 'senha-forte-123',
+                'restaurante': self.casa.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(resposta.status_code, 201)
+        davi = Usuario.objects.get(username='davi')
+        self.assertEqual(davi.restaurante, self.outra)
+        self.assertEqual(resposta.data['restaurante'], self.outra.pk)
 

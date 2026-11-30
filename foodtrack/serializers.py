@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError as ErroDeValidacao
 from rest_framework import serializers
 
-from .escopo import filtrar_por_restaurante
+from .escopo import filtrar_por_restaurante, id_restaurante_pedido, restaurante_pedido
 from .models import (
     CNPJ_MASCARA,
     MENSAGEM_CNPJ,
@@ -29,6 +29,26 @@ def usuario_comum(user):
     # Sem usuário autenticado (geração do schema, por exemplo) o contrato fica completo.
     # A restrição de empresa só vale para quem já entrou e não é superusuário.
     return bool(user and user.is_authenticated and not user.is_superuser)
+
+
+def aplicar_restaurante(serializer, attrs):
+    """Grava o cadastro no restaurante da conta, ou no id pedido pelo superusuário."""
+    user = usuario_da_requisicao(serializer)
+    if usuario_comum(user):
+        attrs['restaurante'] = user.restaurante
+        return
+    if user and user.is_authenticated and user.is_superuser:
+        request = serializer.context.get('request')
+        if request is not None:
+            attrs['restaurante'] = restaurante_pedido(user, id_restaurante_pedido(request))
+
+
+def id_do_escopo(serializer):
+    """Id de restaurante da requisição, ou None quando não há superusuário."""
+    request = serializer.context.get('request')
+    if request is None:
+        return None
+    return id_restaurante_pedido(request)
 
 
 class RestauranteSerializer(serializers.ModelSerializer):
@@ -92,6 +112,12 @@ class UsuarioSerializer(serializers.ModelSerializer):
             self.instance.is_superuser if self.instance else False,
         )
         self.conferir_perfil(attrs, is_superuser)
+        # Conta comum criada pelo superusuário entra no restaurante da requisição.
+        # Outro superusuário continua sem empresa, mesmo que a lista esteja filtrada.
+        if user and user.is_authenticated and user.is_superuser and not is_superuser:
+            request = self.context.get('request')
+            if request is not None:
+                attrs['restaurante'] = restaurante_pedido(user, id_restaurante_pedido(request))
         if 'restaurante' in attrs:
             restaurante = attrs['restaurante']
         elif self.instance is not None:
@@ -156,7 +182,8 @@ class CatalogoSerializer(serializers.ModelSerializer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if usuario_comum(usuario_da_requisicao(self)):
+        user = usuario_da_requisicao(self)
+        if user and user.is_authenticated:
             self.fields['restaurante'].read_only = True
 
     def validate_nome(self, valor):
@@ -166,9 +193,7 @@ class CatalogoSerializer(serializers.ModelSerializer):
         return texto
 
     def validate(self, attrs):
-        user = usuario_da_requisicao(self)
-        if usuario_comum(user):
-            attrs['restaurante'] = user.restaurante
+        aplicar_restaurante(self, attrs)
         restaurante = attrs.get('restaurante')
         if restaurante is None and self.instance is not None:
             restaurante = self.instance.restaurante
@@ -218,15 +243,19 @@ class AlimentoSerializer(serializers.ModelSerializer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         user = usuario_da_requisicao(self)
-        # A chave existe no JSON de resposta, mas usuário comum não a envia.
+        if not user or not user.is_authenticated:
+            return
+        # A chave existe no JSON de resposta, mas o restaurante vem da conta ou do parâmetro.
+        self.fields['restaurante'].read_only = True
         if usuario_comum(user):
-            self.fields['restaurante'].read_only = True
             self.fields['categoria'].queryset = Categoria.objects.filter(restaurante=user.restaurante)
+            return
+        restaurante_id = id_do_escopo(self)
+        if restaurante_id is not None:
+            self.fields['categoria'].queryset = Categoria.objects.filter(restaurante_id=restaurante_id)
 
     def validate(self, attrs):
-        user = usuario_da_requisicao(self)
-        if usuario_comum(user):
-            attrs['restaurante'] = user.restaurante
+        aplicar_restaurante(self, attrs)
         restaurante = attrs.get('restaurante')
         if restaurante is None and self.instance is not None:
             restaurante = self.instance.restaurante
@@ -264,15 +293,18 @@ class EstoqueSerializer(serializers.ModelSerializer):
         user = usuario_da_requisicao(self)
         if not user or not user.is_authenticated:
             return
+        restaurante_id = id_do_escopo(self)
         self.fields['alimento'].queryset = filtrar_por_restaurante(
             Alimento.objects.all(),
             user,
             'restaurante',
+            restaurante_id,
         )
         self.fields['localizacao'].queryset = filtrar_por_restaurante(
             LocalArmazenamento.objects.all(),
             user,
             'restaurante',
+            restaurante_id,
         )
 
     def validate(self, attrs):
@@ -309,6 +341,7 @@ class DesperdicioSerializer(serializers.ModelSerializer):
             Estoque.objects.all(),
             user,
             'alimento__restaurante',
+            id_do_escopo(self),
         )
 
     def validate_estoque(self, estoque):

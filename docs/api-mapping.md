@@ -29,8 +29,8 @@ O esquema é `Token`, não `Bearer`. Não existe endpoint `me`/`whoami`, nem o t
 retorna os dados do usuário. Para obter nome e perfil, use o `username` informado
 no login para localizar o próprio registro na lista `GET /api/usuarios/`; a resposta
 desse recurso inclui `username`, `nome` e `perfil`. Usuário comum vê os usuários do
-próprio restaurante; superusuário vê usuários de todos os restaurantes, inclusive
-superusuários.
+próprio restaurante; superusuário informa `?restaurante=<id>` e vê as contas
+dessa empresa.
 
 ### Regras de acesso
 
@@ -41,7 +41,9 @@ superusuários.
   estejam vinculados a um restaurante. Superusuário pode não ter vínculo.
 - Usuário comum só consulta e altera os dados associados ao próprio restaurante.
   O escopo de estoques e desperdícios é aplicado pela relação estoque → alimento →
-  restaurante. Superusuário não tem esse filtro.
+  restaurante. Superusuário informa `?restaurante=<id>` em cada rota de dados.
+  `GET /api/restaurantes/todos/` devolve todas as empresas para o seletor e não
+  usa esse filtro.
 - Restaurantes podem ser consultados por usuários autenticados, mas criação,
   alteração e exclusão exigem superusuário.
 - Usuário comum não pode escolher o restaurante nem promover contas a superusuário
@@ -67,10 +69,11 @@ somente leitura não são graváveis.
 
 ### Filtros, ordenação, busca e paginação
 
-Nenhum viewset configura filtros por query string, busca, campos de ordenação ou
-paginação. Não há parâmetros `search`, `ordering`, `page`, categoria ou status
-implementados. Cada `GET` de lista devolve um array JSON sem envelope de paginação,
+Não há parâmetros `search`, `ordering`, `page`, categoria ou status.
+Cada `GET` de lista devolve um array JSON sem envelope de paginação,
 mesmo quando vazio; a paginação da interface precisaria ser feita no cliente.
+O superusuário envia `restaurante` (inteiro) na query string das rotas de dados.
+Sem esse id a API responde 400. Usuário comum ignora o parâmetro.
 
 A API aplica somente ordenações fixas:
 
@@ -98,9 +101,9 @@ criar, alterar ou excluir restaurantes.
 ### Usuários — `/api/usuarios/`
 
 Permissão: usuário autenticado e vinculado ou superusuário. Usuário comum lista e
-consulta usuários não-superusuários do próprio restaurante. Superusuário pode
-gerenciar usuários de todos os restaurantes. Usuário comum não pode excluir a si
-mesmo.
+consulta usuários não-superusuários do próprio restaurante. Superusuário gerencia
+as contas do restaurante informado em `?restaurante=`. Usuário comum não pode
+excluir a si mesmo.
 
 | Campo | Tipo | Entrada / obrigatoriedade | Saída |
 |---|---|---|---|
@@ -109,7 +112,7 @@ mesmo.
 | `nome` | string, até 150 caracteres | Obrigatório em criação e substituição | Sempre |
 | `email` | string de e-mail, até 254 caracteres, único | Obrigatório em criação e substituição | Sempre |
 | `perfil` | enum: `proprietario`, `gerente`, `funcionario` | Obrigatório em criação e substituição | Sempre |
-| `restaurante` | inteiro ou `null` | Superusuário pode informar ou omitir; para usuário comum é preenchido com o restaurante autenticado. Um usuário não-superusuário precisa ter restaurante. | Sempre; `null` é possível para superusuário |
+| `restaurante` | inteiro ou `null` | Usuário comum fica no próprio restaurante. Superusuário, ao criar conta comum, usa `?restaurante=`. Conta superusuária pode ficar sem restaurante. | Sempre; `null` é possível para superusuário |
 | `is_superuser` | booleano | Opcional; usuário comum não pode defini-lo e a conta criada por ele fica como `false` | Sempre |
 | `password` | string | Obrigatório na criação; opcional na alteração. Gravado com hash. | Nunca (somente escrita) |
 
@@ -171,7 +174,8 @@ mantido na edição.
 | `/api/desperdicios/motivos/` | `GET`, autenticado | Lista fechada de motivos |
 | `/api/desperdicios/` | `GET` aceita `data_inicio`, `data_fim`, `motivo`, `usuario` e `estoque` | Histórico filtrado. A gravação continua aberta ao funcionário |
 | `/api/relatorios/desperdicios/` | `GET`, autenticado. `data_inicio`, `data_fim` e `agrupar` (`motivo`, `alimento`, `categoria` ou `dia`) | Totais, quantidade e percentual de cada grupo |
-| `/api/restaurantes/me/configuracao/` | `GET` autenticado; `PATCH` só proprietário, gerente ou superusuário | `dias_alerta_validade` do próprio restaurante. Superusuário sem vínculo informa `?restaurante=` |
+| `/api/restaurantes/todos/` | `GET`, somente superusuário | Todas as empresas, para preencher o seletor |
+| `/api/restaurantes/me/configuracao/` | `GET` autenticado; `PATCH` só proprietário, gerente ou superusuário | `dias_alerta_validade` do próprio restaurante. Superusuário informa `?restaurante=` |
 | `/api/saude/` | `GET`, público | `{"status": "ok"}` |
 | `/api/schema/` | `GET`, público e sem autenticação | Esquema OpenAPI (usado para gerar o `openapi.yaml`) |
 | `/api/swagger/` | `GET`, público e sem autenticação | Interface Swagger UI |

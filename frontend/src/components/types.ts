@@ -62,4 +62,5 @@ export type PageProps = {
   saveUser:(data: { username: string; nome: string; email: string; perfil: string; password: string; restaurante?: number }) => Promise<void>;
   saveRestaurant: (id: number, data: { nome: string; cnpj: string; dias_alerta_validade: number }) => Promise<void>;
   saveRestaurantSettings: (diasAlerta: number, restaurante?: number) => Promise<ConfiguracaoRestaurante>;
+  restauranteAtivo: number | null; // empresa escolhida no seletor; null fora do superusuário
 };

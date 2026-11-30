@@ -26,7 +26,7 @@ import { listWaste, listWasteReasons, createWaste, updateWaste, deleteWaste } fr
 import { listStocks, listExpiringStocks, listUsageOrder, createStock, updateStock } from "./api/estoques";
 import { formatQuantity, intervaloDoMes, localDateString } from "./api/formatacao";
 import { getWasteReport } from "./api/relatorios";
-import { listRestaurants, updateRestaurant, updateRestaurantSettings } from "./api/restaurantes";
+import { listAllRestaurants, listRestaurants, updateRestaurant, updateRestaurantSettings } from "./api/restaurantes";
 // Tipos (só para o TypeScript; "import type" não gera código).
 import type { AlertaValidade } from "./api/tipos/alerta";
 import type { FoodItem } from "./api/tipos/alimento";
@@ -67,47 +67,84 @@ type RecursosCarregados = {
   motivos: MotivoDesperdicio[];
   relatorioMes: RelatorioDesperdicio;
   relatorioMesAnterior: RelatorioDesperdicio; // só o total é usado (comparação na Sidebar)
+  restauranteAtivo: number | null; // empresa escolhida pelo superusuário; null para as demais contas
 };
+
+/** Relatório zerado, usado quando o superusuário ainda não tem restaurante para operar. */
+function relatorioVazio(): RelatorioDesperdicio {
+  return {
+    data_inicio: null,
+    data_fim: null,
+    agrupar: "motivo",
+    total_registros: 0,
+    quantidade_total: "0",
+    grupos: [],
+  };
+}
 
 /**
  * Junta as consultas que as telas compartilham. Cada chamada permanece no setor da rota.
  *
- * Promise.all dispara as 13 requisições AO MESMO TEMPO e espera todas.
- * Se qualquer uma falhar, o Promise.all inteiro falha (cai no .catch do useEffect).
- * A desestruturação [user, users, ...] pega os resultados na mesma ordem da lista.
+ * A conta vem primeiro, porque o superusuário precisa da lista de empresas antes
+ * de pedir os dados de uma delas. As demais consultas seguem juntas.
+ * Se qualquer uma falhar, o conjunto inteiro falha (cai no .catch do useEffect).
  */
 /** Quantos dias à frente o painel da Sidebar destaca (contagem regressiva). */
 const DIAS_DESTAQUE = 3;
 
-async function carregarRecursos(token: string): Promise<RecursosCarregados> {
-  const [user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes, relatorioMesAnterior] = await Promise.all([
-    getCurrentUser(token),
-    listUsers(token),
-    listRestaurants(token),
-    listFoods(token),
-    listStocks(token),
-    listWaste(token),
-    listExpiringStocks(token),
+async function carregarRecursos(token: string, restaurantePreferido: number | null): Promise<RecursosCarregados> {
+  const user = await getCurrentUser(token);
+  // Superusuário escolhe a empresa. As demais contas recebem só a própria.
+  const restaurants = user.is_superuser ? await listAllRestaurants(token) : await listRestaurants(token);
+  const restauranteAtivo = user.is_superuser
+    ? (restaurants.some((item) => item.id === restaurantePreferido) ? restaurantePreferido : restaurants[0]?.id ?? null)
+    : null;
+  const escopo = user.is_superuser ? restauranteAtivo ?? undefined : undefined;
+  if (user.is_superuser && escopo === undefined) {
+    const vazio = relatorioVazio();
+    return {
+      user,
+      users: [],
+      restaurants,
+      foods: [],
+      stocks: [],
+      waste: [],
+      expiringStocks: [],
+      vencendoEmBreve: [],
+      usageOrder: [],
+      alerts: [],
+      motivos: await listWasteReasons(token),
+      relatorioMes: vazio,
+      relatorioMesAnterior: vazio,
+      restauranteAtivo: null,
+    };
+  }
+  const [users, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes, relatorioMesAnterior] = await Promise.all([
+    listUsers(token, escopo),
+    listFoods(token, escopo),
+    listStocks(token, escopo),
+    listWaste(token, {}, escopo),
+    listExpiringStocks(token, undefined, escopo),
     // Mesma rota com ?dias=3: ignora o prazo configurado e traz só os próximos 3 dias.
-    listExpiringStocks(token, DIAS_DESTAQUE),
-    listUsageOrder(token),
-    listExpiryAlerts(token),
+    listExpiringStocks(token, DIAS_DESTAQUE, escopo),
+    listUsageOrder(token, escopo),
+    listExpiryAlerts(token, undefined, escopo),
     listWasteReasons(token),
     // Relatório do mês atual agrupado por motivo. "...intervaloDoMes()" espalha
     // data_inicio e data_fim dentro deste objeto.
-    getWasteReport(token, { ...intervaloDoMes(), agrupar: "motivo" }),
+    getWasteReport(token, { ...intervaloDoMes(), agrupar: "motivo" }, escopo),
     // Mês anterior, para o cartão da Sidebar comparar (dia 1 do mês passado).
-    getWasteReport(token, { ...intervaloDoMes(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)), agrupar: "motivo" }),
+    getWasteReport(token, { ...intervaloDoMes(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)), agrupar: "motivo" }, escopo),
   ]);
-  return { user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes, relatorioMesAnterior };
+  return { user, users, restaurants, foods, stocks, waste, expiringStocks, vencendoEmBreve, usageOrder, alerts, motivos, relatorioMes, relatorioMesAnterior, restauranteAtivo };
 }
 
 /**
  * Descreve o prazo de alerta usado nas mensagens, a partir da configuração do restaurante.
- * Ex.: "até 3 dia(s)". O superusuário (que vê vários restaurantes) recebe um texto genérico.
+ * Ex.: "até 3 dia(s)". O superusuário usa o restaurante escolhido no seletor.
  */
-function textoDoPrazo(user: User, restaurants: Restaurant[]) {
-  const proprio = restaurants.find((item) => item.id === user.restaurante);
+function textoDoPrazo(user: User, restaurants: Restaurant[], restauranteAtivo: number | null) {
+  const proprio = restaurants.find((item) => item.id === (user.is_superuser ? restauranteAtivo : user.restaurante));
   if (proprio) return `até ${proprio.dias_alerta_validade} dia(s)`;
   if (restaurants.length === 1) return `até ${restaurants[0].dias_alerta_validade} dia(s)`;
   return "no prazo de alerta de cada restaurante";
@@ -141,6 +178,11 @@ export default function App() {
   // Recursos carregados da API e compartilhados pelas páginas.
   const [users, setUsers] = useState<User[]>([]);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  // Empresa em que o superusuário está operando. Persistida para voltar nela.
+  const [restauranteAtivo, setRestauranteAtivo] = useState<number | null>(() => {
+    const salvo = Number(window.localStorage.getItem("foodtrack-restaurante"));
+    return Number.isInteger(salvo) && salvo > 0 ? salvo : null;
+  });
   const [foodItems, setFoodItems] = useState<FoodItem[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [wasteRecords, setWasteRecords] = useState<WasteRecord[]>([]);
@@ -155,6 +197,10 @@ export default function App() {
   // Dia (AAAA-MM-DD) em que os dados foram carregados pela última vez.
   // useRef guarda um valor entre renderizações sem redesenhar a tela quando muda.
   const diaDosDados = useRef("");
+  const restauranteRef = useRef(restauranteAtivo);
+  restauranteRef.current = restauranteAtivo;
+  // Evita recarregar de novo quando a carga já escolheu o primeiro restaurante.
+  const pularCarga = useRef(false);
 
   // Distribui a resposta de cada rota no estado compartilhado pelas telas.
   const aplicarRecursos = (resources: RecursosCarregados) => {
@@ -176,7 +222,16 @@ export default function App() {
 
   // Recarrega os recursos após gravações. A conta atual vem de /api/usuarios/me/.
   const refreshResources = async (sessionToken = token) => {
-    aplicarRecursos(await carregarRecursos(sessionToken));
+    aplicarRecursos(await carregarRecursos(sessionToken, restauranteRef.current));
+  };
+
+  const lembrarRestaurante = (id: number | null) => {
+    if (id) window.localStorage.setItem("foodtrack-restaurante", String(id));
+    else window.localStorage.removeItem("foodtrack-restaurante");
+    if (id !== restauranteAtivo) {
+      pularCarga.current = true;
+      setRestauranteAtivo(id);
+    }
   };
 
   // Carrega os dados quando há sessão; evita atualizar estado após desmontar o efeito.
@@ -184,15 +239,20 @@ export default function App() {
   // (ou seja: ao abrir o app já logado, e logo após fazer login).
   useEffect(() => {
     if (!token) return; // sem login, não há o que carregar
+    if (pularCarga.current) {
+      pularCarga.current = false;
+      return;
+    }
     // "active" (local, não confundir com a tela ativa) vira false se o efeito for cancelado,
     // para não gravar dados de uma sessão antiga.
     let active = true;
     setLoading(true);
     setLoadError("");
-    carregarRecursos(token)
+    carregarRecursos(token, restauranteAtivo)
       .then((resources) => {
         if (!active) return;
         aplicarRecursos(resources);
+        if (resources.restauranteAtivo !== restauranteAtivo) lembrarRestaurante(resources.restauranteAtivo);
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -211,7 +271,7 @@ export default function App() {
       });
     // Limpeza: chamada pelo React antes de rodar o efeito de novo ou ao desmontar.
     return () => { active = false; };
-  }, [token]);
+  }, [token, restauranteAtivo]);
 
   // Virada do dia: a situação de validade ("vencido", último dia, "próximo") é
   // calculada pelo servidor no momento da consulta. Sem recarregar, um lote no
@@ -227,7 +287,7 @@ export default function App() {
     // Recarrega só se o dia dos dados não é mais o dia de hoje.
     const conferirDia = () => {
       if (!active || !diaDosDados.current || diaDosDados.current === localDateString()) return;
-      carregarRecursos(token)
+      carregarRecursos(token, restauranteRef.current)
         .then((resources) => { if (active) aplicarRecursos(resources); })
         // Falha silenciosa: os dados antigos continuam na tela e a próxima
         // gravação, volta à aba ou F5 tenta de novo.
@@ -311,13 +371,16 @@ export default function App() {
   // ======================================================================
 
   // Cadastro é composto por duas operações: primeiro alimento, depois estoque.
+  // Id enviado em ?restaurante= quando a conta é superusuário. Usuário comum omite.
+  const escopo = user?.is_superuser ? restauranteAtivo ?? undefined : undefined;
+
   const submitFood = async (data: { nome: string; categoria: string; medida: string; quantidade: string; validade: string; localizacao: string; restaurante?: number }) => {
+    if (user?.is_superuser && !escopo) throw new Error("Selecione um restaurante.");
     const food = await createFood(token, {
       nome: data.nome,
       categoria: data.categoria,
       medida: data.medida,
-      ...(data.restaurante ? { restaurante: data.restaurante } : {}),
-    });
+    }, escopo);
     // O ID retornado ao criar o alimento é usado como relação do novo estoque.
     try {
       await createStock(token, {
@@ -326,7 +389,7 @@ export default function App() {
         entrada: localDateString(),
         localizacao: data.localizacao,
         validade: data.validade || null,
-      });
+      }, escopo);
     } catch (error) {
       let refreshMessage = "";
       // Mesmo se o estoque falhar, tenta refletir o alimento já criado na tela.
@@ -346,7 +409,8 @@ export default function App() {
 
   // Grava desperdício e sincroniza os recursos exibidos nas telas.
   const submitWaste = async (data: { motivo: string; descricao: string; quantidade: string; data: string; estoque: number }) => {
-    await createWaste(token, data);
+    if (user?.is_superuser && !escopo) throw new Error("Selecione um restaurante.");
+    await createWaste(token, data, escopo);
     try {
       await refreshResources();
     } catch (error) {
@@ -363,7 +427,7 @@ export default function App() {
   // Busca os saldos MAIS RECENTES dos lotes direto da API (não confia na lista em memória,
   // que pode estar desatualizada). Devolve um Map id do lote → saldo em milésimos.
   const saldosAtuais = async () => {
-    const lotes = await listStocks(token);
+    const lotes = await listStocks(token, escopo);
     return new Map(lotes.map((lote) => [lote.id, emMilesimos(lote.quantidade_atual)]));
   };
   const avisoDeAjuste = (acao: string, error: unknown) => new Error(`O desperdício foi ${acao}, mas o saldo do lote não pôde ser ajustado. Confira a quantidade no Estoque. Erro: ${error instanceof Error ? error.message : "falha da API"}`);
@@ -380,16 +444,16 @@ export default function App() {
     const disponivel = mesmoLote ? saldoDestino + antiga : saldoDestino;
     if (nova > disponivel) throw new Error(`A quantidade não pode ser maior que o saldo disponível no lote (${formatQuantity(deMilesimos(disponivel))}).`);
 
-    await updateWaste(token, original.id, data);
+    await updateWaste(token, original.id, data, escopo);
     try {
       // Mesmo lote: saldo = saldo + antiga - nova (só grava se mudou).
       // Lote trocado: devolve a antiga ao lote de origem e desconta a nova do destino.
       if (mesmoLote) {
-        if (nova !== antiga) await updateStock(token, data.estoque, { quantidade_atual: deMilesimos(saldoDestino + antiga - nova) });
+        if (nova !== antiga) await updateStock(token, data.estoque, { quantidade_atual: deMilesimos(saldoDestino + antiga - nova) }, escopo);
       } else {
         const saldoOrigem = saldos.get(original.estoque);
-        if (saldoOrigem !== undefined) await updateStock(token, original.estoque, { quantidade_atual: deMilesimos(saldoOrigem + antiga) });
-        await updateStock(token, data.estoque, { quantidade_atual: deMilesimos(saldoDestino - nova) });
+        if (saldoOrigem !== undefined) await updateStock(token, original.estoque, { quantidade_atual: deMilesimos(saldoOrigem + antiga) }, escopo);
+        await updateStock(token, data.estoque, { quantidade_atual: deMilesimos(saldoDestino - nova) }, escopo);
       }
     } catch (error) {
       await refreshResources().catch(() => undefined);
@@ -405,10 +469,10 @@ export default function App() {
   // Exclui uma baixa e devolve a quantidade ao lote.
   const removeWaste = async (record: WasteRecord) => {
     const saldos = await saldosAtuais();
-    await deleteWaste(token, record.id);
+    await deleteWaste(token, record.id, escopo);
     try {
       const saldo = saldos.get(record.estoque);
-      if (saldo !== undefined) await updateStock(token, record.estoque, { quantidade_atual: deMilesimos(saldo + emMilesimos(record.quantidade)) });
+      if (saldo !== undefined) await updateStock(token, record.estoque, { quantidade_atual: deMilesimos(saldo + emMilesimos(record.quantidade)) }, escopo);
     } catch (error) {
       await refreshResources().catch(() => undefined);
       throw avisoDeAjuste("excluído", error);
@@ -422,7 +486,7 @@ export default function App() {
 
   // Atualiza um estoque existente e recarrega os dados compartilhados.
   const saveStock =async (id: number, data: Partial<Omit<StockItem, "id">>) => {
-    await updateStock(token, id, data);
+    await updateStock(token, id, data, escopo);
     try {
       await refreshResources();
     } catch (error) {
@@ -432,7 +496,8 @@ export default function App() {
 
   // Cria usuário e atualiza a lista de equipe.
   const saveUser = async (data: { username: string; nome: string; email: string; perfil: string; password: string; restaurante?: number }) => {
-    await createUser(token, data);
+    if (user?.is_superuser && !escopo) throw new Error("Selecione um restaurante.");
+    await createUser(token, data, escopo);
     try {
       await refreshResources();
     } catch (error) {
@@ -492,7 +557,7 @@ export default function App() {
 
   // Monta a visão do painel com a classificação que o servidor já calculou.
   const foodById = new Map(foodItems.map((food) => [food.id, food]));
-  const prazoAlerta = textoDoPrazo(user, restaurants);
+  const prazoAlerta = textoDoPrazo(user, restaurants, restauranteAtivo);
   // Converte cada lote próximo do vencimento (formato da API) para o formato do cartão
   // do Dashboard, e depois filtra pela busca do cabeçalho (nome ou local).
   const foodsExpiringToday: ExpiringFood[] = expiringStocks
@@ -584,6 +649,7 @@ export default function App() {
     saveUser,
     saveRestaurant,
     saveRestaurantSettings,
+    restauranteAtivo,
   };
 
   // Estrutura compartilhada: menu lateral, cabeçalho, conteúdo e ações globais.
@@ -622,6 +688,9 @@ export default function App() {
           userName={user.nome}
           userProfile={user.perfil}
           onLogout={logout}
+          restaurants={user.is_superuser ? restaurants : undefined}
+          restaurantId={restauranteAtivo}
+          onRestaurantChange={user.is_superuser ? (id) => { window.localStorage.setItem("foodtrack-restaurante", String(id)); setRestauranteAtivo(id); } : undefined}
         />
         {/* "Roteador" manual: só a tela cujo nome é igual a "active" é desenhada.
             O Dashboard recebe props específicas; as demais recebem pageProps. */}

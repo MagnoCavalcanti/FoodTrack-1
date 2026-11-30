@@ -15,31 +15,34 @@ import { Button } from "./Button";
  * - Equipe: lista de usuários e botão para criar um novo.
  *
  * Regras de permissão:
- * - superusuário: edita tudo e escolhe qual restaurante editar;
+ * - superusuário: edita o restaurante escolhido no seletor do topo;
  * - proprietário e gerente: editam só os dias de alerta;
  * - funcionário: só visualiza.
  */
-export default function SettingsPage({ notify, user, users, restaurants, token, saveUser, saveRestaurant, saveRestaurantSettings }: PageProps) {
+export default function SettingsPage({ notify, user, users, restaurants, token, saveUser, saveRestaurant, saveRestaurantSettings, restauranteAtivo }: PageProps) {
   const [tab, setTab] = useState("Restaurante");       // aba ativa
   const [memberModal, setMemberModal] = useState(false); // modal "Criar usuário" aberto?
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  // Restaurante em edição: o da conta; para o superusuário (sem restaurante), o primeiro da lista.
-  // "||" usa o próximo valor quando o anterior é vazio/0/null; "?." evita erro se a lista estiver vazia.
-  const [restaurantId, setRestaurantId] = useState(user.restaurante || restaurants[0]?.id || 0);
+  // Restaurante em edição: o da conta, ou o escolhido no seletor quando a conta é superusuário.
+  const restaurantId = user.is_superuser ? restauranteAtivo || 0 : user.restaurante || restaurants[0]?.id || 0;
   const restaurant = restaurants.find((item) => item.id === restaurantId);
   const podeAlterarAlerta = user.is_superuser || user.perfil === "proprietario" || user.perfil === "gerente";
   // Valores do formulário do restaurante. "??" usa 3 só se o valor for null/undefined (0 é aceito).
   const [restaurantForm, setRestaurantForm] = useState({ nome: restaurant?.nome || "", cnpj: restaurant?.cnpj || "", dias_alerta_validade: restaurant?.dias_alerta_validade ?? 3 });
   // Valores do formulário de novo usuário (perfil padrão: funcionário).
-  const [memberForm, setMemberForm] = useState({ nome: "", username: "", email: "", perfil: "funcionario", password: "", restaurante: String(user.restaurante || "") });
+  const [memberForm, setMemberForm] = useState({ nome: "", username: "", email: "", perfil: "funcionario", password: "" });
   // Abas: [nome, descrição]
   const tabs = [["Restaurante", "Dados disponíveis na API"], ["Equipe", "Contas do restaurante"]];
 
   // Os dias exibidos vêm da configuração do restaurante, não só da lista geral.
-  // Roda ao abrir a tela e quando o superusuário troca o restaurante selecionado.
+  // Roda ao abrir a tela e quando o superusuário troca o restaurante no seletor.
   useEffect(() => {
     if (!restaurantId) return;
+    const selected = restaurants.find((item) => item.id === restaurantId);
+    if (selected) {
+      setRestaurantForm({ nome: selected.nome, cnpj: selected.cnpj, dias_alerta_validade: selected.dias_alerta_validade ?? 3 });
+    }
     let ativo = true;
     getRestaurantSettings(token, user.is_superuser ? restaurantId : undefined)
       .then((config) => {
@@ -85,17 +88,16 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
     setSaving(true);
     setError("");
     try {
-      // Usuário comum herda o restaurante atual; superusuário pode indicar um restaurante.
+      // A conta entra no restaurante da sessão. O superusuário usa o seletor do topo.
       await saveUser({
         nome: memberForm.nome,
         username: memberForm.username,
         email: memberForm.email,
         perfil: memberForm.perfil,
         password: memberForm.password,
-        ...(user.is_superuser ? { restaurante: Number(memberForm.restaurante) } : {}),
       });
       setMemberModal(false);
-      setMemberForm({ nome: "", username: "", email: "", perfil: "funcionario", password: "", restaurante: String(user.restaurante || "") });
+      setMemberForm({ nome: "", username: "", email: "", perfil: "funcionario", password: "" });
       notify("Conta criada.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Não foi possível criar a conta.");
@@ -120,8 +122,6 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
           {/* ===================== ABA RESTAURANTE ===================== */}
           {tab === "Restaurante" && <>
             <SettingsHeading title="Restaurante" description="Nome e CNPJ vêm do restaurante. O prazo de alerta vem da configuração." />
-            {/* Só o superusuário vê o seletor de restaurante; ao trocar, o formulário é preenchido com o escolhido */}
-            {user.is_superuser && <Field label="Selecionar restaurante" required><select required value={restaurantId} onChange={(event) => { const id = Number(event.target.value); setRestaurantId(id); const selectedRestaurant = restaurants.find((item) => item.id === id); if (selectedRestaurant) setRestaurantForm({ nome: selectedRestaurant.nome, cnpj: selectedRestaurant.cnpj, dias_alerta_validade: selectedRestaurant.dias_alerta_validade }); }} className="field mt-5">{restaurants.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></Field>}
             {/* Formulário do restaurante. readOnly trava os campos que a conta não pode alterar:
                 nome e CNPJ só para superusuário; dias de alerta para quem tem podeAlterarAlerta.
                 O CNPJ recebe a máscara a cada tecla (mascararCnpj). */}
@@ -132,7 +132,7 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
               {podeAlterarAlerta && <div className="sm:col-span-2"><Button type="submit" disabled={saving}>{saving ? "Salvando…" : user.is_superuser ? "Salvar restaurante" : "Salvar prazo de alerta"}</Button></div>}
             </form> : <p className="mt-6 text-sm text-[var(--muted-strong)]">Esta conta de superusuário não está vinculada a um restaurante específico.</p>}
             {/* Texto explicativo diferente para cada tipo de conta */}
-            {user.is_superuser && <p className="mt-4 text-sm text-[var(--muted-strong)]">Nome, CNPJ e prazo de alerta são gravados no restaurante selecionado.</p>}
+            {user.is_superuser && <p className="mt-4 text-sm text-[var(--muted-strong)]">Nome, CNPJ e prazo de alerta são gravados no restaurante escolhido no topo.</p>}
             {!user.is_superuser && podeAlterarAlerta && <p className="mt-4 text-sm text-[var(--muted-strong)]">Você pode alterar o prazo de alerta do seu restaurante. Nome e CNPJ ficam com o superusuário.</p>}
             {!podeAlterarAlerta && <p className="mt-4 text-sm text-[var(--muted-strong)]">Somente proprietário, gerente ou superusuário pode alterar o prazo de alerta.</p>}
             <p className="mt-6 rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)]">Telefone, endereço e moeda não existem no modelo.</p>
@@ -155,7 +155,6 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
         <Field label="E-mail" required><input required type="email" value={memberForm.email} onChange={(event) => setMemberForm((current) => ({ ...current, email: event.target.value }))} className="field" /></Field>
         <Field label="Perfil" required><select required value={memberForm.perfil} onChange={(event) => setMemberForm((current) => ({ ...current, perfil: event.target.value }))} className="field">{PERFIS.map((perfil) => <option key={perfil.value} value={perfil.value}>{perfil.label}</option>)}</select></Field>
         <Field label="Senha inicial" required><input required minLength={8} type="password" value={memberForm.password} onChange={(event) => setMemberForm((current) => ({ ...current, password: event.target.value }))} className="field" /></Field>
-        {user.is_superuser && <Field label="Restaurante" required><select required value={memberForm.restaurante} onChange={(event) => setMemberForm((current) => ({ ...current, restaurante: event.target.value }))} className="field"><option value="">Selecione</option>{restaurants.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></Field>}
         {error && <p role="alert" className="sm:col-span-2 text-sm text-[var(--danger)]">{error}</p>}
         <div className="flex justify-end gap-3 sm:col-span-2"><Button variant="secondary" onClick={() => setMemberModal(false)}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? "Criando…" : "Criar usuário"}</Button></div>
       </form></Modal>}
