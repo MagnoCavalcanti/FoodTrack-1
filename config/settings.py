@@ -182,8 +182,7 @@ SPECTACULAR_SETTINGS = {
         'Envie Authorization: Token <chave>. '
         'A chave sai de POST /api/token/. '
         'Usuário comum só acessa o próprio restaurante. '
-        'Superusuário informa ?restaurante=<id> para operar uma empresa. '
-        'GET /api/restaurantes/todos/ lista todas as empresas para o seletor.'
+        'Superusuário administra todas as empresas.'
     ),
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,

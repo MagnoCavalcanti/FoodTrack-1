@@ -9,29 +9,29 @@ import { comConsulta, request } from "./cliente.ts";
 import type { FiltroDesperdicio, MotivoDesperdicio, NovoDesperdicio, WasteRecord } from "./tipos/desperdicio.ts";
 
 /** Lista o histórico de perdas do restaurante, com filtros opcionais de período, motivo, usuário e lote. */
-export function listWaste(token: string, filtro: FiltroDesperdicio = {}, restaurante?: number) {
-  return request<WasteRecord[]>(comConsulta("desperdicios/", { ...filtro, restaurante }), token);
+export function listWaste(token: string, filtro: FiltroDesperdicio = {}) {
+  return request<WasteRecord[]>(comConsulta("desperdicios/", filtro), token);
 }
 
 /** Registra uma perda. A conta autora é a do token, não a enviada no corpo. */
-export function createWaste(token: string, data: NovoDesperdicio, restaurante?: number) {
-  return request<WasteRecord>(comConsulta("desperdicios/", { restaurante }), token, {
+export function createWaste(token: string, data: NovoDesperdicio) {
+  return request<WasteRecord>("desperdicios/", token, {
     method: "POST",
     body: JSON.stringify(data),
   });
 }
 
 /** Altera uma perda já lançada. O backend não ajusta o lote na edição. */
-export function updateWaste(token: string, id: number, data: Partial<NovoDesperdicio>, restaurante?: number) {
-  return request<WasteRecord>(comConsulta(`desperdicios/${id}/`, { restaurante }), token, {
+export function updateWaste(token: string, id: number, data: Partial<NovoDesperdicio>) {
+  return request<WasteRecord>(`desperdicios/${id}/`, token, {
     method: "PATCH",
     body: JSON.stringify(data),
   });
 }
 
 /** Exclui uma perda. O backend não devolve a quantidade ao lote na exclusão. */
-export function deleteWaste(token: string, id: number, restaurante?: number) {
-  return request<void>(comConsulta(`desperdicios/${id}/`, { restaurante }), token, { method: "DELETE" });
+export function deleteWaste(token: string, id: number) {
+  return request<void>(`desperdicios/${id}/`, token, { method: "DELETE" });
 }
 
 /** Lista os motivos oficiais de desperdício para montar formulários e filtros. */

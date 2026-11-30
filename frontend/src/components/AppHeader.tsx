@@ -27,16 +27,13 @@ type AppHeaderProps = {
   userName: string;
   userProfile: string;
   onLogout: () => void;
-  restaurants?: { id: number; nome: string }[]; // seletor do superusuário
-  restaurantId?: number | null;
-  onRestaurantChange?: (id: number) => void;
 };
 
 /**
  * Cabeçalho com busca, alertas de validade e a conta autenticada.
  * "sticky top-0" mantém o cabeçalho grudado no topo ao rolar a página.
  */
-export function AppHeader({ search, onSearch, onOpenMenu, notificationsOpen, onToggleNotifications, alertCount, prazoAlerta, notifications, onOpenStock, onOpenPriorities, userName, userProfile, onLogout, restaurants, restaurantId, onRestaurantChange }: AppHeaderProps) {
+export function AppHeader({ search, onSearch, onOpenMenu, notificationsOpen, onToggleNotifications, alertCount, prazoAlerta, notifications, onOpenStock, onOpenPriorities, userName, userProfile, onLogout }: AppHeaderProps) {
   // Iniciais do avatar: "Maria da Silva" → ["Maria","da","Silva"] → ["M","d","S"] → "Md" → "MD".
   const iniciais = userName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
   return (
@@ -48,21 +45,8 @@ export function AppHeader({ search, onSearch, onOpenMenu, notificationsOpen, onT
         <Icon name="search" size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--icon)]" />
         <input value={search} onChange={(event) => onSearch(event.target.value)} className="h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] pl-11 pr-4 text-sm outline-none transition focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]" placeholder="Buscar insumo ou local..." aria-label="Buscar insumo ou local de armazenamento" />
       </div>
-      {/* Lado direito: restaurante do superusuário, sino e usuário (ml-auto empurra para a direita) */}
+      {/* Lado direito: sino + usuário (ml-auto empurra para a direita) */}
       <div className="ml-auto flex shrink-0 items-center gap-3">
-        {onRestaurantChange && restaurants && restaurants.length > 0 && restaurantId != null && (
-          <label className="min-w-0">
-            <span className="sr-only">Restaurante</span>
-            <select
-              value={restaurantId}
-              onChange={(event) => onRestaurantChange(Number(event.target.value))}
-              className="h-11 max-w-[9rem] truncate rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-3 text-sm font-semibold outline-none focus:border-[var(--brand)] sm:max-w-[14rem]"
-              aria-label="Restaurante"
-            >
-              {restaurants.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-            </select>
-          </label>
-        )}
         {/* "relative" aqui serve de referência para o painel "absolute" abaixo do sino */}
         <div className="relative">
           {/* Sino. A bolinha vermelha com o número só aparece se houver alertas. */}

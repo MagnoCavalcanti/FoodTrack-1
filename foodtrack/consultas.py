@@ -7,17 +7,16 @@ from .escopo import filtrar_por_restaurante
 from .models import Desperdicio, Estoque
 
 
-def estoques_visiveis(user, restaurante_id=None):
-    """Retorna estoques restritos ao restaurante da requisição."""
+def estoques_visiveis(user):
+    """Retorna estoques restritos ao restaurante do usuário."""
     return filtrar_por_restaurante(
         Estoque.objects.select_related('alimento__restaurante', 'alimento__categoria', 'localizacao'),
         user,
         'alimento__restaurante',
-        restaurante_id,
     )
 
 
-def desperdicios_visiveis(user, restaurante_id=None):
+def desperdicios_visiveis(user):
     """Retorna desperdícios restritos pelo restaurante do estoque associado."""
     return filtrar_por_restaurante(
         Desperdicio.objects.select_related(
@@ -28,7 +27,6 @@ def desperdicios_visiveis(user, restaurante_id=None):
         ),
         user,
         'estoque__alimento__restaurante',
-        restaurante_id,
     )
 
 
@@ -67,11 +65,11 @@ def representar_estoque(estoque, **extras):
     }
 
 
-def proximos_do_vencimento(user, hoje, dias_override=None, restaurante_id=None):
+def proximos_do_vencimento(user, hoje, dias_override=None):
     """Seleciona estoques positivos dentro do limite de validade, incluindo vencidos."""
     itens = []
     consulta = (
-        estoques_visiveis(user, restaurante_id)
+        estoques_visiveis(user)
         .exclude(validade=None)
         .filter(quantidade_atual__gt=0)
         .order_by('validade', 'entrada', 'alimento__nome')
@@ -89,10 +87,10 @@ def proximos_do_vencimento(user, hoje, dias_override=None, restaurante_id=None):
     return itens
 
 
-def alertas_de_validade(user, hoje, dias_override=None, restaurante_id=None):
+def alertas_de_validade(user, hoje, dias_override=None):
     """Converte estoques próximos em mensagens adequadas para a API."""
     alertas = []
-    for item in proximos_do_vencimento(user, hoje, dias_override, restaurante_id):
+    for item in proximos_do_vencimento(user, hoje, dias_override):
         alertas.append({
             'situacao': item['situacao'],
             'mensagem': mensagem_alerta_texto(
@@ -120,10 +118,10 @@ def mensagem_alerta_texto(nome, localizacao, situacao, dias_restantes):
     return f'{nome} vence em {dias_restantes} dia(s) em {localizacao}.'
 
 
-def ordem_de_utilizacao(user, restaurante_id=None):
+def ordem_de_utilizacao(user):
     """Ordena estoques positivos para priorizar validade mais próxima."""
     consulta = (
-        estoques_visiveis(user, restaurante_id)
+        estoques_visiveis(user)
         .filter(quantidade_atual__gt=0)
         .order_by(F('validade').asc(nulls_last=True), 'entrada', 'alimento__nome', 'pk')
     )
@@ -133,9 +131,9 @@ def ordem_de_utilizacao(user, restaurante_id=None):
     ]
 
 
-def relatorio_desperdicio(user, data_inicio, data_fim, agrupar, restaurante_id=None):
+def relatorio_desperdicio(user, data_inicio, data_fim, agrupar):
     """Agrupa desperdícios visíveis no período e calcula totais e percentuais."""
-    consulta = desperdicios_visiveis(user, restaurante_id)
+    consulta = desperdicios_visiveis(user)
     if data_inicio is not None:
         consulta = consulta.filter(data__gte=data_inicio)
     if data_fim is not None:

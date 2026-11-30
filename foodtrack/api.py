@@ -1,7 +1,8 @@
 from datetime import date
 
 from django.db.models import ProtectedError
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
@@ -13,7 +14,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 
 from .consultas import alertas_de_validade, ordem_de_utilizacao, proximos_do_vencimento, relatorio_desperdicio
-from .escopo import filtrar_por_restaurante, id_restaurante_pedido, restaurante_pedido
+from .escopo import filtrar_por_restaurante
 from .models import Alimento, Categoria, Desperdicio, Estoque, LocalArmazenamento, Restaurante, Usuario
 from .serializers import (
     AlimentoSerializer,
@@ -26,18 +27,6 @@ from .serializers import (
 )
 
 AGRUPAMENTOS_RELATORIO = ('motivo', 'alimento', 'categoria', 'dia')
-
-PARAMETRO_RESTAURANTE = OpenApiParameter(
-    'restaurante',
-    int,
-    OpenApiParameter.QUERY,
-    description=(
-        'Id do restaurante. Obrigatório para o superusuário. '
-        'Usuário comum ignora este valor e permanece no próprio restaurante.'
-    ),
-)
-
-ESCOPO_RESTAURANTE = extend_schema(parameters=[PARAMETRO_RESTAURANTE])
 
 
 # Permissões próprias do domínio: vínculo, perfil de gestão e administração global.
@@ -207,13 +196,6 @@ def ler_dias(valor):
     return dias
 
 
-@extend_schema_view(
-    list=ESCOPO_RESTAURANTE,
-    retrieve=ESCOPO_RESTAURANTE,
-    update=ESCOPO_RESTAURANTE,
-    partial_update=ESCOPO_RESTAURANTE,
-    destroy=ESCOPO_RESTAURANTE,
-)
 class RestauranteViewSet(ModelViewSet):
     """CRUD de restaurantes, com escrita reservada ao superusuário."""
 
@@ -222,32 +204,12 @@ class RestauranteViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated, ExigeVinculo, SomenteSuperusuarioEscreve]
 
     def get_queryset(self):
-        # pk = o restaurante da requisição. Superusuário informa o id.
+        # pk = o próprio restaurante do usuário. Superusuário vê todos.
         return filtrar_por_restaurante(
-            Restaurante.objects.all(),
-            self.request.user,
-            'pk',
-            id_restaurante_pedido(self.request),
+            Restaurante.objects.all(), self.request.user, 'pk'
         ).order_by('nome')
 
-    @extend_schema(responses={200: RestauranteSerializer(many=True)})
-    @action(detail=False, methods=['get'], url_path='todos')
-    def todos(self, request):
-        """Lista todas as empresas para o seletor do superusuário."""
-        if not request.user.is_superuser:
-            raise PermissionDenied('Somente o superusuário pode listar todos os restaurantes.')
-        restaurantes = Restaurante.objects.all().order_by('nome')
-        return Response(self.get_serializer(restaurantes, many=True).data)
 
-
-@extend_schema_view(
-    list=ESCOPO_RESTAURANTE,
-    retrieve=ESCOPO_RESTAURANTE,
-    create=ESCOPO_RESTAURANTE,
-    update=ESCOPO_RESTAURANTE,
-    partial_update=ESCOPO_RESTAURANTE,
-    destroy=ESCOPO_RESTAURANTE,
-)
 class UsuarioViewSet(ModelViewSet):
     """CRUD de usuários, limitado ao restaurante, com rota para a conta atual."""
 
@@ -264,12 +226,7 @@ class UsuarioViewSet(ModelViewSet):
         qs = Usuario.objects.select_related('restaurante')
         if not self.request.user.is_superuser:
             qs = qs.filter(is_superuser=False)
-        return filtrar_por_restaurante(
-            qs,
-            self.request.user,
-            'restaurante',
-            id_restaurante_pedido(self.request),
-        ).order_by('username')
+        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('username')
 
     def perform_destroy(self, instance):
         if instance.pk == self.request.user.pk:
@@ -285,14 +242,6 @@ def excluir_catalogo(instance, mensagem):
         raise ValidationError(mensagem) from None
 
 
-@extend_schema_view(
-    list=ESCOPO_RESTAURANTE,
-    retrieve=ESCOPO_RESTAURANTE,
-    create=ESCOPO_RESTAURANTE,
-    update=ESCOPO_RESTAURANTE,
-    partial_update=ESCOPO_RESTAURANTE,
-    destroy=ESCOPO_RESTAURANTE,
-)
 class CategoriaViewSet(ModelViewSet):
     """Categorias personalizadas do restaurante visível ao usuário."""
 
@@ -302,22 +251,12 @@ class CategoriaViewSet(ModelViewSet):
 
     def get_queryset(self):
         qs = Categoria.objects.select_related('restaurante')
-        return filtrar_por_restaurante(
-            qs, self.request.user, 'restaurante', id_restaurante_pedido(self.request),
-        ).order_by('nome')
+        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
 
     def perform_destroy(self, instance):
         excluir_catalogo(instance, 'Esta categoria está em uso e não pode ser excluída.')
 
 
-@extend_schema_view(
-    list=ESCOPO_RESTAURANTE,
-    retrieve=ESCOPO_RESTAURANTE,
-    create=ESCOPO_RESTAURANTE,
-    update=ESCOPO_RESTAURANTE,
-    partial_update=ESCOPO_RESTAURANTE,
-    destroy=ESCOPO_RESTAURANTE,
-)
 class LocalArmazenamentoViewSet(ModelViewSet):
     """Locais de armazenamento personalizados do restaurante visível ao usuário."""
 
@@ -327,22 +266,12 @@ class LocalArmazenamentoViewSet(ModelViewSet):
 
     def get_queryset(self):
         qs = LocalArmazenamento.objects.select_related('restaurante')
-        return filtrar_por_restaurante(
-            qs, self.request.user, 'restaurante', id_restaurante_pedido(self.request),
-        ).order_by('nome')
+        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
 
     def perform_destroy(self, instance):
         excluir_catalogo(instance, 'Este local está em uso e não pode ser excluído.')
 
 
-@extend_schema_view(
-    list=ESCOPO_RESTAURANTE,
-    retrieve=ESCOPO_RESTAURANTE,
-    create=ESCOPO_RESTAURANTE,
-    update=ESCOPO_RESTAURANTE,
-    partial_update=ESCOPO_RESTAURANTE,
-    destroy=ESCOPO_RESTAURANTE,
-)
 class AlimentoViewSet(ModelViewSet):
     """CRUD de alimentos do restaurante visível ao usuário."""
 
@@ -353,19 +282,9 @@ class AlimentoViewSet(ModelViewSet):
     def get_queryset(self):
         # Alimento guarda a foreign key do restaurante direto.
         qs = Alimento.objects.select_related('restaurante', 'categoria')
-        return filtrar_por_restaurante(
-            qs, self.request.user, 'restaurante', id_restaurante_pedido(self.request),
-        ).order_by('nome')
+        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
 
 
-@extend_schema_view(
-    list=ESCOPO_RESTAURANTE,
-    retrieve=ESCOPO_RESTAURANTE,
-    create=ESCOPO_RESTAURANTE,
-    update=ESCOPO_RESTAURANTE,
-    partial_update=ESCOPO_RESTAURANTE,
-    destroy=ESCOPO_RESTAURANTE,
-)
 class EstoqueViewSet(ModelViewSet):
     """CRUD de estoques e ações de validade e ordem de utilização."""
 
@@ -373,40 +292,24 @@ class EstoqueViewSet(ModelViewSet):
     serializer_class = EstoqueSerializer
     permission_classes = [IsAuthenticated, ExigeVinculo, GestaoEscreve]
 
-    @extend_schema(parameters=[
-        PARAMETRO_RESTAURANTE,
-        OpenApiParameter('dias', int, description='Substitui os dias de alerta do restaurante.'),
-    ])
+    @extend_schema(parameters=[OpenApiParameter('dias', int, description='Substitui os dias de alerta do restaurante.')])
     @action(detail=False, methods=['get'], url_path='proximos-vencimento')
     def proximos_vencimento(self, request):
         dias = ler_dias(request.query_params.get('dias'))
-        restaurante_id = id_restaurante_pedido(request)
-        return Response(proximos_do_vencimento(request.user, date.today(), dias, restaurante_id))
+        return Response(proximos_do_vencimento(request.user, date.today(), dias))
 
-    @extend_schema(parameters=[PARAMETRO_RESTAURANTE])
     @action(detail=False, methods=['get'], url_path='ordem-utilizacao')
     def ordem_utilizacao(self, request):
-        return Response(ordem_de_utilizacao(request.user, id_restaurante_pedido(request)))
+        return Response(ordem_de_utilizacao(request.user))
 
     def get_queryset(self):
         # Estoque não tem restaurante. O filtro sobe para alimento__restaurante.
         qs = Estoque.objects.select_related('alimento__restaurante', 'alimento__categoria', 'localizacao')
         return filtrar_por_restaurante(
-            qs,
-            self.request.user,
-            'alimento__restaurante',
-            id_restaurante_pedido(self.request),
+            qs, self.request.user, 'alimento__restaurante'
         ).order_by('-entrada', 'alimento__nome')
 
 
-@extend_schema_view(
-    list=ESCOPO_RESTAURANTE,
-    retrieve=ESCOPO_RESTAURANTE,
-    create=ESCOPO_RESTAURANTE,
-    update=ESCOPO_RESTAURANTE,
-    partial_update=ESCOPO_RESTAURANTE,
-    destroy=ESCOPO_RESTAURANTE,
-)
 class DesperdicioViewSet(ModelViewSet):
     """CRUD do histórico de desperdícios com filtros por query string."""
 
@@ -426,10 +329,7 @@ class DesperdicioViewSet(ModelViewSet):
         # A empresa do desperdício é a do alimento daquele estoque.
         qs = Desperdicio.objects.select_related('estoque__alimento__restaurante', 'usuario')
         qs = filtrar_por_restaurante(
-            qs,
-            self.request.user,
-            'estoque__alimento__restaurante',
-            id_restaurante_pedido(self.request),
+            qs, self.request.user, 'estoque__alimento__restaurante'
         )
         parametros = self.request.query_params
         inicio = ler_data('data_inicio', parametros.get('data_inicio'))
@@ -458,15 +358,10 @@ class AlertaValidadeView(APIView):
     permission_classes = [IsAuthenticated, ExigeVinculo]
     serializer_class = AlertaValidadeSerializer
 
-    @extend_schema(
-        parameters=[PARAMETRO_RESTAURANTE, OpenApiParameter('dias', int)],
-        responses={200: AlertaValidadeSerializer(many=True)},
-    )
+    @extend_schema(parameters=[OpenApiParameter('dias', int)], responses={200: AlertaValidadeSerializer(many=True)})
     def get(self, request):
         dias = ler_dias(request.query_params.get('dias'))
-        return Response(alertas_de_validade(
-            request.user, date.today(), dias, id_restaurante_pedido(request),
-        ))
+        return Response(alertas_de_validade(request.user, date.today(), dias))
 
 
 class RelatorioDesperdicioView(APIView):
@@ -477,7 +372,6 @@ class RelatorioDesperdicioView(APIView):
 
     @extend_schema(
         parameters=[
-            PARAMETRO_RESTAURANTE,
             OpenApiParameter('data_inicio', str),
             OpenApiParameter('data_fim', str),
             OpenApiParameter('agrupar', str, enum=list(AGRUPAMENTOS_RELATORIO)),
@@ -493,7 +387,6 @@ class RelatorioDesperdicioView(APIView):
             ler_data('data_inicio', request.query_params.get('data_inicio')),
             ler_data('data_fim', request.query_params.get('data_fim')),
             agrupar,
-            id_restaurante_pedido(request),
         ))
 
 
@@ -512,17 +405,20 @@ class ConfiguracaoRestauranteView(APIView):
     permission_classes = [IsAuthenticated, ExigeVinculo, GestaoEscreve]
 
     def restaurante_alvo(self, request):
-        return restaurante_pedido(request.user, id_restaurante_pedido(request))
+        if request.user.is_superuser:
+            informado = request.query_params.get('restaurante')
+            if informado:
+                return get_object_or_404(Restaurante, pk=informado)
+            if request.user.restaurante_id:
+                return request.user.restaurante
+            raise ValidationError({'restaurante': 'Informe o restaurante.'})
+        return request.user.restaurante
 
-    @extend_schema(
-        parameters=[PARAMETRO_RESTAURANTE],
-        responses={200: ConfiguracaoRestauranteSerializer},
-    )
+    @extend_schema(responses={200: ConfiguracaoRestauranteSerializer})
     def get(self, request):
         return Response(ConfiguracaoRestauranteSerializer(self.restaurante_alvo(request)).data)
 
     @extend_schema(
-        parameters=[PARAMETRO_RESTAURANTE],
         request=ConfiguracaoRestauranteSerializer,
         responses={200: ConfiguracaoRestauranteSerializer},
     )
