@@ -196,6 +196,24 @@ def ler_dias(valor):
     return dias
 
 
+def restaurante_pedido(request):
+    """Id de restaurante pedido pelo superusuário na query string.
+
+    Usuário comum ignora o parâmetro e continua no próprio restaurante.
+    Sem o parâmetro, o superusuário continua vendo todas as empresas.
+    A lista de restaurantes não usa esta função: o seletor precisa de todas.
+    """
+    if not request.user.is_superuser:
+        return None
+    informado = request.query_params.get('restaurante')
+    if informado in (None, ''):
+        return None
+    restaurante_id = ler_inteiro('restaurante', informado)
+    if not Restaurante.objects.filter(pk=restaurante_id).exists():
+        raise ValidationError({'restaurante': 'Restaurante não encontrado.'})
+    return restaurante_id
+
+
 class RestauranteViewSet(ModelViewSet):
     """CRUD de restaurantes, com escrita reservada ao superusuário."""
 
@@ -226,7 +244,9 @@ class UsuarioViewSet(ModelViewSet):
         qs = Usuario.objects.select_related('restaurante')
         if not self.request.user.is_superuser:
             qs = qs.filter(is_superuser=False)
-        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('username')
+        return filtrar_por_restaurante(
+            qs, self.request.user, 'restaurante', restaurante_pedido(self.request)
+        ).order_by('username')
 
     def perform_destroy(self, instance):
         if instance.pk == self.request.user.pk:
@@ -251,7 +271,9 @@ class CategoriaViewSet(ModelViewSet):
 
     def get_queryset(self):
         qs = Categoria.objects.select_related('restaurante')
-        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
+        return filtrar_por_restaurante(
+            qs, self.request.user, 'restaurante', restaurante_pedido(self.request)
+        ).order_by('nome')
 
     def perform_destroy(self, instance):
         excluir_catalogo(instance, 'Esta categoria está em uso e não pode ser excluída.')
@@ -266,7 +288,9 @@ class LocalArmazenamentoViewSet(ModelViewSet):
 
     def get_queryset(self):
         qs = LocalArmazenamento.objects.select_related('restaurante')
-        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
+        return filtrar_por_restaurante(
+            qs, self.request.user, 'restaurante', restaurante_pedido(self.request)
+        ).order_by('nome')
 
     def perform_destroy(self, instance):
         excluir_catalogo(instance, 'Este local está em uso e não pode ser excluído.')
@@ -282,7 +306,9 @@ class AlimentoViewSet(ModelViewSet):
     def get_queryset(self):
         # Alimento guarda a foreign key do restaurante direto.
         qs = Alimento.objects.select_related('restaurante', 'categoria')
-        return filtrar_por_restaurante(qs, self.request.user, 'restaurante').order_by('nome')
+        return filtrar_por_restaurante(
+            qs, self.request.user, 'restaurante', restaurante_pedido(self.request)
+        ).order_by('nome')
 
 
 class EstoqueViewSet(ModelViewSet):
@@ -296,17 +322,19 @@ class EstoqueViewSet(ModelViewSet):
     @action(detail=False, methods=['get'], url_path='proximos-vencimento')
     def proximos_vencimento(self, request):
         dias = ler_dias(request.query_params.get('dias'))
-        return Response(proximos_do_vencimento(request.user, date.today(), dias))
+        return Response(proximos_do_vencimento(
+            request.user, date.today(), dias, restaurante_pedido(request)
+        ))
 
     @action(detail=False, methods=['get'], url_path='ordem-utilizacao')
     def ordem_utilizacao(self, request):
-        return Response(ordem_de_utilizacao(request.user))
+        return Response(ordem_de_utilizacao(request.user, restaurante_pedido(request)))
 
     def get_queryset(self):
         # Estoque não tem restaurante. O filtro sobe para alimento__restaurante.
         qs = Estoque.objects.select_related('alimento__restaurante', 'alimento__categoria', 'localizacao')
         return filtrar_por_restaurante(
-            qs, self.request.user, 'alimento__restaurante'
+            qs, self.request.user, 'alimento__restaurante', restaurante_pedido(self.request)
         ).order_by('-entrada', 'alimento__nome')
 
 
@@ -329,7 +357,7 @@ class DesperdicioViewSet(ModelViewSet):
         # A empresa do desperdício é a do alimento daquele estoque.
         qs = Desperdicio.objects.select_related('estoque__alimento__restaurante', 'usuario')
         qs = filtrar_por_restaurante(
-            qs, self.request.user, 'estoque__alimento__restaurante'
+            qs, self.request.user, 'estoque__alimento__restaurante', restaurante_pedido(self.request)
         )
         parametros = self.request.query_params
         inicio = ler_data('data_inicio', parametros.get('data_inicio'))
@@ -361,7 +389,9 @@ class AlertaValidadeView(APIView):
     @extend_schema(parameters=[OpenApiParameter('dias', int)], responses={200: AlertaValidadeSerializer(many=True)})
     def get(self, request):
         dias = ler_dias(request.query_params.get('dias'))
-        return Response(alertas_de_validade(request.user, date.today(), dias))
+        return Response(alertas_de_validade(
+            request.user, date.today(), dias, restaurante_pedido(request)
+        ))
 
 
 class RelatorioDesperdicioView(APIView):
@@ -387,6 +417,7 @@ class RelatorioDesperdicioView(APIView):
             ler_data('data_inicio', request.query_params.get('data_inicio')),
             ler_data('data_fim', request.query_params.get('data_fim')),
             agrupar,
+            restaurante_pedido(request),
         ))
 
 
