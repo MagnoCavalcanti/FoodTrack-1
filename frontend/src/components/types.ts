@@ -50,6 +50,8 @@ export type PageProps = {
   motivos: MotivoDesperdicio[];
   relatorioMes: RelatorioDesperdicio;        // relatório do mês agrupado por motivo
   prazoAlerta: string;                       // texto pronto, ex.: "até 3 dia(s)"
+  restauranteAtivo: number | null;           // restaurante em uso pelo superusuário; null na conta comum
+  trocarRestaurante: (id: number) => Promise<void>; // recarrega o sistema com os dados desse restaurante
 
   // ---------- Ações de gravação (implementadas no App.tsx) ----------
   // Todas devolvem Promise: a página usa await e, se der erro, mostra a mensagem.

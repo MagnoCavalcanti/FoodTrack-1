@@ -26,6 +26,7 @@ type AppHeaderProps = {
   onOpenPriorities: () => void;           // "Ver todos" → tela Prioridades
   userName: string;
   userProfile: string;
+  restaurantName?: string;                // restaurante em uso, quando a conta é superusuário
   onLogout: () => void;
 };
 
@@ -33,7 +34,7 @@ type AppHeaderProps = {
  * Cabeçalho com busca, alertas de validade e a conta autenticada.
  * "sticky top-0" mantém o cabeçalho grudado no topo ao rolar a página.
  */
-export function AppHeader({ search, onSearch, onOpenMenu, notificationsOpen, onToggleNotifications, alertCount, prazoAlerta, notifications, onOpenStock, onOpenPriorities, userName, userProfile, onLogout }: AppHeaderProps) {
+export function AppHeader({ search, onSearch, onOpenMenu, notificationsOpen, onToggleNotifications, alertCount, prazoAlerta, notifications, onOpenStock, onOpenPriorities, userName, userProfile, restaurantName, onLogout }: AppHeaderProps) {
   // Iniciais do avatar: "Maria da Silva" → ["Maria","da","Silva"] → ["M","d","S"] → "Md" → "MD".
   const iniciais = userName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
   return (
@@ -79,7 +80,7 @@ export function AppHeader({ search, onSearch, onOpenMenu, notificationsOpen, onT
         {/* Conta autenticada: avatar + nome e perfil. Só informação, não é clicável. */}
         <div className="flex min-h-11 items-center gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-full border border-[var(--line)] bg-slate-100 text-xs font-bold" aria-hidden="true">{iniciais}</span>
-          <span className="hidden sm:block"><strong className="block text-sm font-semibold">{userName}</strong><span className="block text-xs leading-tight text-[var(--muted)]">{rotuloDe(ROTULOS_PERFIL, userProfile)}</span></span>
+          <span className="hidden max-w-48 sm:block"><strong className="block truncate text-sm font-semibold">{userName}</strong><span className="block truncate text-xs leading-tight text-[var(--muted)]">{restaurantName ? `${restaurantName} · ${rotuloDe(ROTULOS_PERFIL, userProfile)}` : rotuloDe(ROTULOS_PERFIL, userProfile)}</span></span>
         </div>
         {/* Botão "Sair" separado e em vermelho, para não deslogar sem querer.
             No celular mostra só o ícone; o texto continua para leitores de tela (sr-only). */}

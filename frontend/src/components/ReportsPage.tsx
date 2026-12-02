@@ -15,7 +15,7 @@ import { Button } from "./Button";
  * - Gráfico de barras com os desperdícios das últimas 4 semanas.
  * - Ranking de desperdício por motivo no mês (relatorioMes, carregado pelo App).
  */
-export default function ReportsPage({ foods, stocks, waste, token, expiringStocks, relatorioMes }: PageProps) {
+export default function ReportsPage({ foods, stocks, waste, token, expiringStocks, relatorioMes, restauranteAtivo }: PageProps) {
   // Relatório agrupado por dia dos últimos 28 dias. Esta página busca sozinha (useEffect abaixo).
   const [porDia, setPorDia] = useState<RelatorioDesperdicio | null>(null);
   const [erro, setErro] = useState("");
@@ -49,6 +49,7 @@ export default function ReportsPage({ foods, stocks, waste, token, expiringStock
       data_inicio: localDateOffset(-27),
       data_fim: localDateString(),
       agrupar: "dia",
+      restaurante: restauranteAtivo ?? undefined,
     })
       .then((relatorio) => {
         if (ativo) setPorDia(relatorio);
@@ -58,7 +59,7 @@ export default function ReportsPage({ foods, stocks, waste, token, expiringStock
       });
     // Função de limpeza: o React a chama ao sair da tela ou antes de rodar o efeito de novo.
     return () => { ativo = false; };
-  }, [token, waste]);
+  }, [token, waste, restauranteAtivo]);
 
   return (
     <>

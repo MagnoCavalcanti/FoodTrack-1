@@ -24,6 +24,7 @@ export type FiltroDesperdicio = {
   motivo?: string;
   usuario?: number;
   estoque?: number;
+  restaurante?: number; // só o superusuário envia, para ver um restaurante por vez
 };
 
 /** Opção de motivo devolvida pela API, com valor persistido e rótulo legível. */

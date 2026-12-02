@@ -22,16 +22,19 @@ import { useCadastrosDoRestaurante } from "./useCadastrosDoRestaurante";
  * - formulário (submitted = false);
  * - tela de sucesso "Alimento cadastrado" (submitted = true).
  */
-export default function CreateFoodPage({ navigate, notify, saveFood, user, restaurants, token }: PageProps) {
+export default function CreateFoodPage({ navigate, notify, saveFood, user, restaurants, token, restauranteAtivo }: PageProps) {
   const [submitted, setSubmitted] = useState(false);
+  // O superusuário cadastra no restaurante em uso (escolhido em Configurações).
+  const restauranteFixo = user.is_superuser ? restauranteAtivo || undefined : undefined;
+  const nomeRestaurante = restaurants.find((item) => item.id === restauranteFixo)?.nome || "";
   // Valores iniciais (vazios). Guardado em variável para poder "zerar" o formulário em "Cadastrar outro".
   // category e location guardam o id (em texto, como todo valor de <select>).
-  const initialForm = { name: "", category: "", quantity: "", unit: "Kg", validity: "", location: "", restaurant: "" };
+  const initialForm = { name: "", category: "", quantity: "", unit: "Kg", validity: "", location: "", restaurant: restauranteFixo ? String(restauranteFixo) : "" };
   const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false); // true enquanto a API responde (trava o botão)
   const [error, setError] = useState("");
-  // Restaurante dos cadastros: o superusuário escolhe no formulário; o usuário comum usa o da conta.
-  const restauranteEscolhido = user.is_superuser ? Number(form.restaurant) || undefined : undefined;
+  // Restaurante dos cadastros: o superusuário usa o restaurante em uso; o usuário comum, o da conta.
+  const restauranteEscolhido = restauranteFixo;
   // Sem restaurante escolhido, o superusuário ainda não tem listas para ver (a API nem é chamada).
   const listasAtivas = !user.is_superuser || restauranteEscolhido !== undefined;
   const { categorias, locais, carregando, erro: erroCadastros } = useCadastrosDoRestaurante(token, restauranteEscolhido, listasAtivas);
@@ -68,7 +71,7 @@ export default function CreateFoodPage({ navigate, notify, saveFood, user, resta
         validade: form.validity,
         localizacao: Number(form.location), // id do local
         // Só o superusuário envia o restaurante. "...{}" não acrescenta nada.
-        ...(user.is_superuser ? { restaurante: Number(form.restaurant) } : {}),
+        ...(restauranteFixo ? { restaurante: restauranteFixo } : {}),
       });
       setSubmitted(true); // troca para a tela de sucesso
       notify("Alimento e estoque cadastrados.");
@@ -95,8 +98,8 @@ export default function CreateFoodPage({ navigate, notify, saveFood, user, resta
               O superusuário escolhe primeiro o restaurante: as listas dependem dele. */}
           <FormSection title="Informações do alimento" description="Dados de identificação e classificação.">
             <Field label="Nome do alimento" required><input required value={form.name} onChange={(e) => update("name", e.target.value)} className="field" placeholder="Ex.: Filé de peito de frango" /></Field>
-            {/* Trocar o restaurante limpa categoria e local, que pertencem ao restaurante anterior. */}
-            {user.is_superuser && <Field label="Restaurante" required><select required value={form.restaurant} onChange={(e) => { const restaurant = e.target.value; setForm((current) => ({ ...current, restaurant, category: "", location: "" })); }} className="field"><option value="">Selecione</option>{restaurants.map((restaurant) => <option key={restaurant.id} value={restaurant.id}>{restaurant.nome}</option>)}</select></Field>}
+            {/* O restaurante vem da troca feita em Configurações. Esta tela não escolhe outro. */}
+            {user.is_superuser && <Field label="Restaurante"><input readOnly value={nomeRestaurante} className="field read-only:opacity-70" /></Field>}
             <Field label="Categoria" required><select required disabled={!listasAtivas || carregando || categorias.length === 0} value={form.category} onChange={(e) => update("category", e.target.value)} className="field disabled:opacity-70"><option value="">{carregando ? "Carregando…" : "Selecione"}</option>{categorias.map((categoria) => <option key={categoria.id} value={categoria.id}>{categoria.nome}</option>)}</select></Field>
           </FormSection>
           {/* Bloco 2: dados do primeiro LOTE (vão para POST /estoques/).
@@ -108,7 +111,7 @@ export default function CreateFoodPage({ navigate, notify, saveFood, user, resta
             <Field label="Local de armazenamento" required><select required disabled={!listasAtivas || carregando || locais.length === 0} value={form.location} onChange={(e) => update("location", e.target.value)} className="field disabled:opacity-70"><option value="">{carregando ? "Carregando…" : "Selecione"}</option>{locais.map((local) => <option key={local.id} value={local.id}>{local.nome}</option>)}</select></Field>
           </FormSection>
           {/* Avisos sobre as listas de categoria e local. Elas só são criadas em Configurações. */}
-          {user.is_superuser && !listasAtivas && <p className="rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)]">Escolha o restaurante para carregar as categorias e os locais de armazenamento dele.</p>}
+          {user.is_superuser && !listasAtivas && <p className="rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)]">Escolha um restaurante em Configurações para carregar as categorias e os locais dele.</p>}
           {erroCadastros && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]">{erroCadastros}</p>}
           {(semCategorias || semLocais) && <div className="flex flex-col gap-3 rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)] sm:flex-row sm:items-center sm:justify-between">
             <p>{semCategorias && semLocais ? "Este restaurante ainda não tem categorias nem locais de armazenamento." : semCategorias ? "Este restaurante ainda não tem categorias." : "Este restaurante ainda não tem locais de armazenamento."} O cadastro é feito em Configurações{user.is_superuser || user.perfil === "proprietario" || user.perfil === "gerente" ? "" : " por um proprietário ou gerente"}.</p>

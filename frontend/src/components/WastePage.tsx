@@ -40,7 +40,7 @@ function filtroDoPeriodo(period: string): FiltroDesperdicio {
  * Diferente de outras telas, a lista exibida NÃO é a "waste" do App: esta tela
  * faz a própria consulta com o filtro de período (visibleRecords).
  */
-export default function WastePage({ openWaste, notify, waste, stocks, foods, users, token, motivos, updateWaste, removeWaste }: PageProps) {
+export default function WastePage({ openWaste, notify, waste, stocks, foods, users, token, motivos, restauranteAtivo, updateWaste, removeWaste }: PageProps) {
   // ---------- Lista e filtro ----------
   const [period, setPeriod] = useState("Este mês");
   const [visibleRecords, setVisibleRecords] = useState<WasteRecord[]>([]); // resultado da consulta filtrada
@@ -65,7 +65,7 @@ export default function WastePage({ openWaste, notify, waste, stocks, foods, use
     let ativo = true;
     setLoadingRecords(true);
     setError("");
-    listWaste(token, filtroDoPeriodo(period))
+    listWaste(token, { ...filtroDoPeriodo(period), restaurante: restauranteAtivo ?? undefined })
       .then((registros) => {
         if (ativo) setVisibleRecords(registros);
       })
@@ -78,7 +78,7 @@ export default function WastePage({ openWaste, notify, waste, stocks, foods, use
         if (ativo) setLoadingRecords(false);
       });
     return () => { ativo = false; };
-  }, [token, period, waste]);
+  }, [token, period, waste, restauranteAtivo]);
 
   // Funções de apoio: transformam ids em objetos (registro → lote → alimento).
   const resolveUser = (id: number) => userById.get(id)?.nome || `Usuário ${id}`;

@@ -27,27 +27,27 @@ const API_LOCAIS = { listar: listStorageLocations, criar: createStorageLocation,
  * - Locais: locais de armazenamento dos lotes do restaurante.
  *
  * Regras de permissão:
- * - superusuário: edita tudo e escolhe no topo da tela qual restaurante editar (restauranteAtivo);
+ * - superusuário: edita tudo e, no topo da tela, troca o restaurante em uso.
+ *   A troca recarrega o sistema inteiro com os dados desse restaurante;
  * - proprietário e gerente: editam os dias de alerta, as categorias e os locais;
  * - funcionário: só visualiza.
  */
-export default function SettingsPage({ notify, user, users, restaurants, token, saveUser, saveRestaurant, saveRestaurantSettings }: PageProps) {
+export default function SettingsPage({ notify, user, users, restaurants, token, restauranteAtivo, trocarRestaurante, saveUser, saveRestaurant, saveRestaurantSettings }: PageProps) {
   const [tab, setTab] = useState("Restaurante");       // aba ativa
   const [memberModal, setMemberModal] = useState(false); // modal "Criar usuário" aberto?
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  // Restaurante em edição: o da conta; para o superusuário (sem restaurante), o primeiro da lista.
-  // "||" usa o próximo valor quando o anterior é vazio/0/null; "?." evita erro se a lista estiver vazia.
-  // 0 = nenhum restaurante selecionado (o superusuário escolhe no topo da tela).
-  const [restauranteAtivo, setRestauranteAtivo] = useState(user.restaurante || restaurants[0]?.id || 0);
-  const restaurant = restaurants.find((item) => item.id === restauranteAtivo);
+  // Restaurante em uso: o da conta comum, ou o que o superusuário escolheu no seletor.
+  // 0 = nenhum restaurante (a lista ainda está vazia).
+  const restauranteEmUso = user.is_superuser ? restauranteAtivo || 0 : user.restaurante || 0;
+  const restaurant = restaurants.find((item) => item.id === restauranteEmUso);
   const podeAlterarAlerta = user.is_superuser || user.perfil === "proprietario" || user.perfil === "gerente";
   // As mesmas contas criam, renomeiam e excluem categorias e locais. Funcionário só vê a lista.
   const podeGerenciarCadastros = podeAlterarAlerta;
   // Valores do formulário do restaurante. "??" usa 3 só se o valor for null/undefined (0 é aceito).
   const [restaurantForm, setRestaurantForm] = useState({ nome: restaurant?.nome || "", cnpj: restaurant?.cnpj || "", dias_alerta_validade: restaurant?.dias_alerta_validade ?? 3 });
   // Valores do formulário de novo usuário (perfil padrão: funcionário).
-  const [memberForm, setMemberForm] = useState({ nome: "", username: "", email: "", perfil: "funcionario", password: "", restaurante: String(user.restaurante || "") });
+  const [memberForm, setMemberForm] = useState({ nome: "", username: "", email: "", perfil: "funcionario", password: "", restaurante: String(restauranteEmUso || "") });
   // Abas: [nome, descrição]
   const tabs = [["Restaurante", "Dados disponíveis na API"], ["Equipe", "Contas do restaurante"], ["Categorias", "Classificação dos alimentos"], ["Locais", "Onde os lotes ficam guardados"]];
   // Categorias e locais: só o superusuário informa o restaurante (?restaurante=); o usuário comum usa o da conta.
@@ -57,9 +57,9 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
   // Os dias exibidos vêm da configuração do restaurante, não só da lista geral.
   // Roda ao abrir a tela e quando o superusuário troca o restaurante selecionado.
   useEffect(() => {
-    if (!restauranteAtivo) return;
+    if (!restauranteEmUso) return;
     let ativo = true;
-    getRestaurantSettings(token, user.is_superuser ? restauranteAtivo : undefined)
+    getRestaurantSettings(token, user.is_superuser ? restauranteEmUso : undefined)
       .then((config) => {
         if (!ativo) return;
         setRestaurantForm((current) => ({
@@ -72,7 +72,7 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
         if (ativo) setError(caught instanceof Error ? caught.message : "Não foi possível ler a configuração do restaurante.");
       });
     return () => { ativo = false; };
-  }, [restauranteAtivo, token, user.is_superuser]);
+  }, [restauranteEmUso, token, user.is_superuser]);
 
   // Superusuário grava o restaurante inteiro. Proprietário e gerente gravam só o prazo de alerta.
   const submitRestaurant = async (event: FormEvent) => {
@@ -113,7 +113,7 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
         ...(user.is_superuser ? { restaurante: Number(memberForm.restaurante) } : {}),
       });
       setMemberModal(false);
-      setMemberForm({ nome: "", username: "", email: "", perfil: "funcionario", password: "", restaurante: String(user.restaurante || "") });
+      setMemberForm({ nome: "", username: "", email: "", perfil: "funcionario", password: "", restaurante: String(restauranteEmUso || "") });
       notify("Conta criada.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Não foi possível criar a conta.");
@@ -135,9 +135,15 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
         </aside>
 
         <section className="rounded-2xl border border-[var(--line)] bg-white p-5 shadow-[var(--shadow)] sm:p-7">
-          {/* Seletor do restaurante ativo, só para o superusuário e nas abas que dependem dele.
-              Ao trocar, o formulário do restaurante e as listas de categorias e locais passam a ser do escolhido. */}
-          {user.is_superuser && tab !== "Equipe" && <div className="mb-6 border-b border-[var(--line)] pb-6"><Field label="Restaurante ativo" required><select required value={restauranteAtivo || ""} onChange={(event) => { const id = Number(event.target.value); setRestauranteAtivo(id); setError(""); const selectedRestaurant = restaurants.find((item) => item.id === id); if (selectedRestaurant) setRestaurantForm({ nome: selectedRestaurant.nome, cnpj: selectedRestaurant.cnpj, dias_alerta_validade: selectedRestaurant.dias_alerta_validade }); }} className="field"><option value="">Selecione um restaurante</option>{restaurants.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></Field></div>}
+          {/* Seletor do superusuário. Trocar recarrega dashboard, estoque, equipe, alertas e relatórios. */}
+          {user.is_superuser && restaurants.length > 0 && <div className="mb-6 border-b border-[var(--line)] pb-6">
+            <Field label="Restaurante em uso" required>
+              <select required value={restauranteEmUso || ""} onChange={(event) => { const id = Number(event.target.value); if (id) void trocarRestaurante(id); }} className="field">
+                {restaurants.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
+              </select>
+            </Field>
+            <p className="mt-2 text-sm text-[var(--muted-strong)]">Ao trocar, o sistema recarrega estoque, equipe, alertas e relatórios deste restaurante.</p>
+          </div>}
           {/* ===================== ABA RESTAURANTE ===================== */}
           {tab === "Restaurante" && <>
             <SettingsHeading title="Restaurante" description="Nome e CNPJ vêm do restaurante. O prazo de alerta vem da configuração." />
@@ -149,7 +155,7 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
               <Field label="CNPJ" required><input required inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" readOnly={!user.is_superuser} value={restaurantForm.cnpj} onChange={(event) => setRestaurantForm((current) => ({ ...current, cnpj: mascararCnpj(event.target.value) }))} className="field read-only:opacity-70" /></Field>
               <Field label="Dias de alerta de validade" required><input required type="number" min={0} max={365} readOnly={!podeAlterarAlerta} value={restaurantForm.dias_alerta_validade} onChange={(event) => setRestaurantForm((current) => ({ ...current, dias_alerta_validade: Number(event.target.value) }))} className="field read-only:opacity-70" /></Field>
               {podeAlterarAlerta && <div className="sm:col-span-2"><Button type="submit" disabled={saving}>{saving ? "Salvando…" : user.is_superuser ? "Salvar restaurante" : "Salvar prazo de alerta"}</Button></div>}
-            </form> : <p className="mt-6 rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)]">{user.is_superuser ? "Escolha um restaurante no topo da tela para ver e editar os dados dele." : "Esta conta não está vinculada a um restaurante."}</p>}
+            </form> : <p className="mt-6 rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)]">{user.is_superuser ? "Nenhum restaurante cadastrado para carregar." : "Esta conta não está vinculada a um restaurante."}</p>}
             {/* Texto explicativo diferente para cada tipo de conta */}
             {user.is_superuser && <p className="mt-4 text-sm text-[var(--muted-strong)]">Nome, CNPJ e prazo de alerta são gravados no restaurante selecionado.</p>}
             {!user.is_superuser && podeAlterarAlerta && <p className="mt-4 text-sm text-[var(--muted-strong)]">Você pode alterar o prazo de alerta do seu restaurante. Nome e CNPJ ficam com o superusuário.</p>}
@@ -159,7 +165,7 @@ export default function SettingsPage({ notify, user, users, restaurants, token, 
           {/* ===================== ABA EQUIPE ===================== */}
           {/* Lista de contas: avatar com iniciais | nome, login e e-mail | perfil traduzido */}
           {tab === "Equipe" && <>
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><SettingsHeading title="Usuários" description={`${users.length} contas retornadas pela API.`} /><Button onClick={() => { setError(""); setMemberModal(true); }} icon="plus">Criar usuário</Button></div>
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><SettingsHeading title="Usuários" description={user.is_superuser ? `${users.length} contas deste restaurante.` : `${users.length} contas retornadas pela API.`} /><Button onClick={() => { setError(""); setMemberModal(true); }} icon="plus">Criar usuário</Button></div>
             <div className="mt-6 space-y-3">{users.map((member) => <div key={member.id} className="flex flex-col gap-3 rounded-2xl border border-[var(--line)] p-4 sm:flex-row sm:items-center"><span className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--surface-soft)] text-xs font-bold">{member.nome.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span><div className="min-w-0 flex-1"><strong className="block text-sm">{member.nome}</strong><span className="text-xs text-[var(--muted)]">{member.username} · {member.email}</span></div><span className="text-sm font-semibold text-[var(--brand-dark)]">{rotuloDe(ROTULOS_PERFIL, member.perfil)}</span></div>)}</div>
             <p className="mt-5 rounded-xl bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning-ink)]">A API permite criar contas, mas não oferece convites por e-mail nem edição/exclusão de usuários pelo fluxo desta tela.</p>
           </>}

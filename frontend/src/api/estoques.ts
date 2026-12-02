@@ -7,8 +7,8 @@ import { comConsulta, request } from "./cliente.ts";
 import type { EstoqueOrdenado, EstoqueProximo, NovoEstoque, StockItem } from "./tipos/estoque.ts";
 
 /** Lista os lotes do restaurante, do mais recente para o mais antigo. */
-export function listStocks(token: string) {
-  return request<StockItem[]>("estoques/", token);
+export function listStocks(token: string, restaurante?: number) {
+  return request<StockItem[]>(comConsulta("estoques/", { restaurante }), token);
 }
 
 /** Abre um lote de estoque ligado a um alimento do restaurante. */
@@ -31,11 +31,11 @@ export function updateStock(token: string, id: number, data: Partial<Omit<StockI
 }
 
 /** Lista lotes com quantidade positiva dentro do prazo de alerta, incluindo os vencidos. */
-export function listExpiringStocks(token: string, dias?: number) {
-  return request<EstoqueProximo[]>(comConsulta("estoques/proximos-vencimento/", { dias }), token);
+export function listExpiringStocks(token: string, dias?: number, restaurante?: number) {
+  return request<EstoqueProximo[]>(comConsulta("estoques/proximos-vencimento/", { dias, restaurante }), token);
 }
 
 /** Lista lotes com quantidade positiva na ordem em que devem ser usados. */
-export function listUsageOrder(token: string) {
-  return request<EstoqueOrdenado[]>("estoques/ordem-utilizacao/", token);
+export function listUsageOrder(token: string, restaurante?: number) {
+  return request<EstoqueOrdenado[]>(comConsulta("estoques/ordem-utilizacao/", { restaurante }), token);
 }

@@ -8,6 +8,7 @@ export type FiltroRelatorioDesperdicio = {
   data_inicio?: string;
   data_fim?: string;
   agrupar?: AgrupamentoRelatorio;
+  restaurante?: number; // só o superusuário envia, para ver um restaurante por vez
 };
 
 /** Um grupo do relatório, com quantidade somada e percentual sobre o total. */

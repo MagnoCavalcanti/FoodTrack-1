@@ -3,12 +3,12 @@
  * "me/" devolve quem está logado; a lista alimenta a aba Equipe e os nomes
  * dos responsáveis no histórico de desperdícios.
  */
-import { request } from "./cliente.ts";
+import { comConsulta, request } from "./cliente.ts";
 import type { NovoUsuario, User } from "./tipos/usuario.ts";
 
-/** Lista as contas do restaurante visível. Superusuário enxerga todas. */
-export function listUsers(token: string) {
-  return request<User[]>("usuarios/", token);
+/** Lista as contas do restaurante visível. Superusuário pode indicar um restaurante. */
+export function listUsers(token: string, restaurante?: number) {
+  return request<User[]>(comConsulta("usuarios/", { restaurante }), token);
 }
 
 /** Devolve a conta autenticada pelo token, sem depender da lista de usuários. */
